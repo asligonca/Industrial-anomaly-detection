@@ -1,7 +1,18 @@
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from typing import Annotated
 
-from app.api.deps import AdminUser, CurrentUser, DbSession, PaginationParams, paginate
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import (
+    AdminUser,
+    CurrentUser,
+    DbSession,
+    PaginationParams,
+    paginate,
+    user_from_token,
+)
 from app.api.errors import FORBIDDEN_RESPONSE, UNAUTHORIZED_RESPONSE, body_field_error
 from app.models import Camera
 from app.models.enums import AuditAction, AuditTargetType
@@ -13,8 +24,10 @@ from app.schemas.camera import (
     camera_code,
     mask_stream_url,
 )
+from app.db.session import get_db
 from app.schemas.common import Page
 from app.services.audit import record_audit
+from app.services.detector_stream import open_camera_stream
 
 router = APIRouter(prefix="/cameras", tags=["cameras"], responses=UNAUTHORIZED_RESPONSE)
 
@@ -104,3 +117,48 @@ def update_camera(camera_id: int, payload: CameraUpdate, db: DbSession, admin: A
     db.commit()
     db.refresh(camera)
     return camera
+
+
+def get_streamable_camera(
+    camera_id: int,
+    db: Annotated[Session, Depends(get_db, scope="function")],
+    token: Annotated[
+        str | None,
+        Query(description="JWT; `<img>` başlık gönderemediği için sorgu parametresiyle"),
+    ] = None,
+) -> int:
+    """Kullanıcıyı `?token=` ile doğrular (401), kamera yoksa ya da pasifse 404.
+
+    Oturum `scope="function"` ile uç fonksiyonu dönünce kapanır: akış sürerken DB bağlantısı
+    tutulmaz.
+    """
+    user_from_token(db, token)
+    camera = db.get(Camera, camera_id)
+    if camera is None or not camera.is_active:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Kamera bulunamadı")
+    return camera.id
+
+
+@router.get(
+    "/{camera_id}/stream",
+    response_class=StreamingResponse,
+    summary="Canlı kamera akışı (MJPEG)",
+    responses={
+        200: {
+            "content": {"multipart/x-mixed-replace": {}},
+            "description": "Dedektörün kutuları çizilmiş MJPEG akışı, aynen aktarılır",
+        },
+        404: {"description": "Kamera yok, pasif ya da dedektörde çalışmıyor"},
+        502: {"description": "Dedektör beklenmeyen bir yanıt verdi"},
+        503: {"description": "Dedektöre ulaşılamıyor, kamera akışı yok ya da akış ayarlı değil"},
+    },
+)
+async def stream_camera(active_camera_id: Annotated[int, Depends(get_streamable_camera)]):
+    """Dedektörün `GET /stream/{id}` akışını panele aktarır; `<img src>` ile doğrudan oynar.
+
+    Token `?token=` ile gelir (erişim logunda maskelenir); giriş yapmış herkes izleyebilir.
+    Backend dedektöre `DETECTOR_STREAM_URL` adresinden `DETECTOR_STREAM_KEY` (`X-API-Key`) ile
+    bağlanır ve gövdeyi aynı `Content-Type` ile aktarır. İzleyici ayrılınca dedektör bağlantısı
+    kapanır. Uç akış için `async`; DB işi senkron bağımlılıkta yapılır.
+    """
+    return await open_camera_stream(active_camera_id)

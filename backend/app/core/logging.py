@@ -1,4 +1,4 @@
-"""Log ayarları: erişim loglarında `?token=` değeri görünmez."""
+"""Log ayarları: erişim ve WebSocket bağlantı loglarında `?token=` değeri görünmez."""
 
 import logging
 import re
@@ -6,6 +6,8 @@ import re
 TOKEN_QUERY_RE = re.compile(r"([?&]token=)[^&\s\"]*", re.IGNORECASE)
 MASK = "***"
 ACCESS_LOGGER = "uvicorn.access"
+ERROR_LOGGER = "uvicorn.error"
+MASKED_LOGGERS = (ACCESS_LOGGER, ERROR_LOGGER)
 
 
 def mask_token_query(text: str) -> str:
@@ -31,11 +33,14 @@ class TokenQueryFilter(logging.Filter):
 
 
 def install_token_log_filter() -> None:
-    """Filtreyi uvicorn erişim logger'ına bir kez ekler.
+    """Filtreyi uvicorn erişim ve hata logger'larına bir kez ekler.
 
+    Uvicorn WebSocket bağlantı satırını (`"WebSocket /ws/alarms?token=..." [accepted]`)
+    `uvicorn.error` logger'ına yazar; bu yüzden filtre orada da gerekir.
     Uvicorn log ayarını uygulamayı içe aktarmadan önce yaptığı için filtre korunur;
     `--log-config` ile özel bir yapılandırma verilirse filtrenin orada da tanımlanması gerekir.
     """
-    logger = logging.getLogger(ACCESS_LOGGER)
-    if not any(isinstance(f, TokenQueryFilter) for f in logger.filters):
-        logger.addFilter(TokenQueryFilter())
+    for name in MASKED_LOGGERS:
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, TokenQueryFilter) for f in logger.filters):
+            logger.addFilter(TokenQueryFilter())

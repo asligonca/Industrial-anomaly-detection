@@ -19,6 +19,7 @@ from app.schemas.event import (
     EventStatusUpdate,
     event_code,
 )
+from app.services.alarms import alarm_broadcaster
 from app.services.audit import record_audit
 from app.services.events import (
     EventFilters,
@@ -152,6 +153,7 @@ def change_event_status(
     İzinli geçişler: new → reviewing | confirmed | false_alarm; reviewing → new | confirmed |
     false_alarm; confirmed / false_alarm → reviewing. Diğerleri 409. Not kırpılır, boşsa `null`.
     Durum, `alarm_actions` kaydı ve `event.status_changed` denetim kaydı tek commit'te yazılır.
+    Commit'ten sonra `WS /ws/alarms`'a `event.updated` (liste öğesi biçiminde) gider.
     """
     event = _load_event_detail(db, event_id)
     from_status = event.status
@@ -181,4 +183,6 @@ def change_event_status(
         details={"from": from_status.value, "to": to_status.value},
     )
     db.commit()
-    return EventDetail.model_validate(_load_event_detail(db, event_id))
+    updated = _load_event_detail(db, event_id)
+    alarm_broadcaster.publish("event.updated", EventRead.model_validate(updated))
+    return EventDetail.model_validate(updated)
