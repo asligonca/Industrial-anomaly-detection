@@ -8,6 +8,7 @@ from app.api.deps import DbSession, InternalKey
 from app.models import AnomalyEvent, Camera
 from app.schemas.camera import InternalCameraRead
 from app.schemas.event import EventRead
+from app.services.alarms import alarm_broadcaster
 from app.services.ingest import ingest_event, parse_event_data
 
 router = APIRouter(
@@ -54,6 +55,8 @@ def receive_event(
       mevcut olay (`track_id` null ise bastırma yok).
     - Kamera yok ya da pasif, bölge başka kameranın, tür bilinmiyor → **422**.
     - Görüntü `MEDIA_DIR/snapshots/` altına yazılır; yazılamazsa olay görüntüsüz kaydedilir.
+    - Yalnızca yeni olayda (201), commit'ten sonra `WS /ws/alarms`'a `event.created` gider;
+      tekrar ve bastırmada (200) mesaj gitmez.
     """
     payload = parse_event_data(data)
     event, created = ingest_event(db, payload, snapshot)
@@ -64,7 +67,10 @@ def receive_event(
         .where(AnomalyEvent.id == event.id)
         .options(selectinload(AnomalyEvent.camera), selectinload(AnomalyEvent.zone))
     )
-    return EventRead.model_validate(loaded)
+    result = EventRead.model_validate(loaded)
+    if created:
+        alarm_broadcaster.publish("event.created", result)
+    return result
 
 
 @router.get(

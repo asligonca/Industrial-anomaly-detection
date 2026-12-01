@@ -1,6 +1,6 @@
 # Backend Sprint Planı — Akıllı Endüstriyel Güvenlik Sistemi
 
-Sorumlu: Berkay Gündoğan · Son güncelleme: 23 Kasım 2026
+Sorumlu: Berkay Gündoğan · Son güncelleme: 1 Aralık 2026
 Kaynak doküman: https://claude.ai/artifact/NGXrmUzDrS4cNsjNyECM2F
 
 ## Özet
@@ -113,8 +113,14 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] Kare görüntüsü `MEDIA_DIR/snapshots/`'a rastgele adla (yalnızca JPEG, en fazla 5 MB, aşarsa 413), DB'de sadece göreli yol; yazılamazsa olay görüntüsüz kaydedilir
 - [x] Tekrar alarm bastırma: aynı `camera_id` + `track_id` + `type` için `DUPLICATE_WINDOW_SECONDS` (30) içinde yeni kayıt açma, 200 + mevcut olay; `track_id` null ise bastırma yok
 - [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye)
-- [ ] `WS /ws/alarms?token=<JWT>`: mesaj `{"type": "event.created" | "event.updated", "data": AnomalyEvent}`
-- [ ] `GET /api/cameras/{id}/stream?token=<JWT>` (MJPEG, MVP)
+- [x] `WS /ws/alarms?token=<JWT>`: mesaj `{"type": "event.created" | "event.updated", "data": AnomalyEvent}` (`EventRead`)
+  - `event.created` yalnızca yeni olayda (201), `event.updated` durum değişince; ikisi de commit'ten sonra, geri alınan işlemde mesaj yok
+  - Token yok/geçersiz/kullanıcı pasif → bağlantı kabul edilip 1008 ile kapanır; token'ın `exp` anında da 1008
+  - Tek süreçli bellek içi yayın (birden çok worker kapsam dışı); her istemcinin kendi kuyruğu (100), taşarsa 1013
+  - `uvicorn.error` logundaki WS satırında da `token` maskelenir
+- [x] `GET /api/cameras/{id}/stream?token=<JWT>` (MJPEG, MVP): dedektörün `/stream/{id}` akışını `DETECTOR_STREAM_URL` + `DETECTOR_STREAM_KEY` (`X-API-Key`) ile açıp aynı `Content-Type` ile aktarır
+  - Token yok/geçersiz 401; kamera yok/pasif 404; dedektöre ulaşılamaz, 503 döner ya da adres ayarlı değilse 503; dedektör 404 → 404, diğer → 502
+  - İzleyici ayrılınca dedektör bağlantısı kapanır; `httpx` artık `requirements.txt`'te
 - [x] `GET /api/events/{id}/snapshot?token=<JWT>`: olay görüntüsünü döner; `snapshot_url` bu adresi gösterir, görüntü yoksa `snapshot_url: null`
 - [x] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); dosya yolu `MEDIA_DIR` dışına çıkamaz; uvicorn erişim logunda `token` parametresi maskelenir
 - [ ] (İleride) görüntü/akış için ana JWT yerine kısa ömürlü token: `POST /api/cameras/{id}/stream-token`

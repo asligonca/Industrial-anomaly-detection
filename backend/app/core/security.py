@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -42,8 +43,16 @@ def create_access_token(user: User, expires_delta: timedelta | None = None) -> s
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> int:
-    """Token'ı doğrular ve kullanıcı id'sini döner. Geçersizse `InvalidTokenError`."""
+@dataclass(frozen=True)
+class AccessClaims:
+    """Doğrulanmış token'dan okunanlar: kullanıcı id'si ve bitiş zamanı (UTC)."""
+
+    user_id: int
+    expires_at: datetime
+
+
+def decode_access_claims(token: str) -> AccessClaims:
+    """Token'ı doğrular; kullanıcı id'sini ve `exp` zamanını döner. Geçersizse `InvalidTokenError`."""
     try:
         payload = jwt.decode(
             token,
@@ -51,6 +60,14 @@ def decode_access_token(token: str) -> int:
             algorithms=[settings.jwt_algorithm],
             options={"require": ["sub", "exp"]},
         )
-        return int(payload["sub"])
-    except (jwt.PyJWTError, ValueError, TypeError) as exc:
+        return AccessClaims(
+            user_id=int(payload["sub"]),
+            expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+        )
+    except (jwt.PyJWTError, ValueError, TypeError, OverflowError, OSError) as exc:
         raise InvalidTokenError from exc
+
+
+def decode_access_token(token: str) -> int:
+    """Token'ı doğrular ve kullanıcı id'sini döner. Geçersizse `InvalidTokenError`."""
+    return decode_access_claims(token).user_id

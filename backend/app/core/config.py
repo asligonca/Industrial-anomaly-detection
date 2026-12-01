@@ -24,6 +24,13 @@ class Settings(BaseSettings):
         ge=0,
         description="Aynı kamera + track + türde tekrar olay açılmayan süre; 0 = bastırma kapalı",
     )
+    detector_stream_url: str = Field(
+        default="",
+        description="Dedektörün akış sunucusu (ör. `http://localhost:8001`); boşsa canlı akış 503",
+    )
+    detector_stream_key: str = Field(
+        default="", description="Dedektör akış sunucusunun `X-API-Key` değeri (`stream.api_key`)"
+    )
 
     model_config = SettingsConfigDict(env_file=".env")
 
