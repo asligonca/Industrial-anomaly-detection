@@ -131,7 +131,8 @@ Tablolar (FE-12 / #25 kararları işlendi):
 
 **Hedef:** "Son 1 saatte A bölgesinde kaç ihlal oldu?" sorusuna doğru yanıt.
 
-- [ ] Emre ile ajan fonksiyonları: `get_events`, `get_event_summary`, `get_camera_status`, `acknowledge_alarm` (onaylanınca → `reviewing`)
+- [x] Ajan araçları (`app/agents/tools.py`): `get_events`, `get_event_summary`, `get_camera_status`, `acknowledge_alarm` (yalnızca `new` olaya öneri; onaylanınca → `reviewing`); `TOOLS` kayıt defteri + `run_tool`
+- [ ] Emre ile Gemini function calling bağlantısı (declaration'lar `TOOLS` şemalarından)
 - [ ] `POST /api/assistant/query` → `{answer, actions}`; `actions` sadece öneri, uygulama ön yüz onayıyla `PATCH /api/events/{id}/status` üzerinden
 - [ ] Gemini anahtarı sadece backend `.env`'de; LLM'e görüntü değil metaveri
 - [ ] Timeout + hız sınırı
