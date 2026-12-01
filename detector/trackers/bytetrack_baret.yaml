@@ -1,0 +1,10 @@
+﻿# ByteTrack ayarları (Ultralytics bytetrack.yaml temel alındı).
+# Işık patlaması / buhar yüzünden güveni düşen kişiyi daha uzun hatırlasın diye
+# track_buffer 30 -> 90 kare (24-30 FPS'te yaklaşık 3-4 sn).
+tracker_type: bytetrack
+track_high_thresh: 0.25   # ilk eşleştirme için güven eşiği
+track_low_thresh: 0.1     # düşük güvenli tespitlerle ikinci eşleştirme
+new_track_thresh: 0.25    # yeni track açmak için gereken güven
+track_buffer: 90          # kaybolan track kaç kare hatırlansın
+match_thresh: 0.8         # eşleştirme eşiği
+fuse_score: True
