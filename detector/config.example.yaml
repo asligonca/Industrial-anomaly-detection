@@ -1,0 +1,49 @@
+# Dedektör yapılandırması. Kopyala:  cp config.example.yaml config.yaml
+
+model:
+  weights: weights/best.pt          # Drive: BaretProjesi/training_runs/helmet_yolo11s_v1/weights/best.pt
+  version: yolo11s-helmet-v1        # backend'e model_version olarak gider
+  imgsz: 640
+  conf: 0.25
+  iou: 0.5
+  device: null                      # null: varsa GPU; "cpu" veya 0 da olabilir
+  tracker: trackers/bytetrack_baret.yaml   # kaybolan kişiyi ~4 sn hatırlar
+  violation_classes:                # model sınıfı -> backend olay türü
+    no_helmet: no_helmet
+
+violation:
+  window_frames: 15                 # son 15 görünüm...
+  min_hits: 10                      # ...en az 10'unda baretsizse olay kesinleşir
+  forget_after_s: 5.0               # 5 sn görünmeyen kişi unutulur
+  dedup_s: 30.0                     # kaybolan kişi 30 sn içinde aynı yerde yeni track_id ile
+  dedup_radius: 1.5                 # dönerse (kutu boyunun 1.5 katı) tekrar raporlanmaz
+
+cameras:
+  - camera_id: 1
+    source: videos/test.mp4         # RTSP örneği: rtsp://kullanici:sifre@192.168.1.20:554/stream1
+    vid_stride: 1                   # yüksek FPS'li kamerada 2-3 yapılabilir
+    loop: false
+
+sink:
+  type: jsonl                       # backend hazır olunca: http
+  path: output/events.jsonl
+  # type: http
+  # url: http://localhost:8080/api/internal/events
+  # api_key: ${BARET_API_KEY}       # anahtar ortam değişkeninden okunur, dosyaya yazma
+  timeout_s: 10
+  max_retries: 3
+
+snapshot:
+  enabled: true
+  max_width: 1280
+  jpeg_quality: 80
+  save_dir: output/snapshots        # jsonl modunda kareler buraya yazılır
+
+stream:                             # kutulu canlı MJPEG akışı: http://host:8001/stream/<camera_id>
+  enabled: false
+  host: 127.0.0.1                   # backend başka makinedeyse 0.0.0.0 (o zaman api_key şart)
+  port: 8001
+  # api_key: ${BARET_STREAM_KEY}    # doluysa X-API-Key başlığı ya da ?key= gerekir
+  max_width: 960
+  jpeg_quality: 70
+  max_fps: 15                       # izleyici başına üst sınır
