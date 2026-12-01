@@ -1,0 +1,79 @@
+from typing import Annotated
+
+from fastapi import APIRouter, File, Form, Response, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.api.deps import DbSession, InternalKey
+from app.models import AnomalyEvent, Camera
+from app.schemas.camera import InternalCameraRead
+from app.schemas.event import EventRead
+from app.services.ingest import ingest_event, parse_event_data
+
+router = APIRouter(
+    prefix="/internal",
+    tags=["internal"],
+    dependencies=[InternalKey],
+    responses={
+        401: {"description": "`X-API-Key` eksik ya da geçersiz"},
+        503: {"description": "Sunucuda `INTERNAL_API_KEY` ayarlı değil"},
+    },
+)
+
+DATA_DESCRIPTION = (
+    "Olay JSON'u: `camera_id`, `type`, `confidence`, `bbox` [x1, y1, x2, y2] 0–1, `track_id`?, "
+    "`model_version`, `timestamp` (saat dilimli), `zone_id`?, `event_id` (UUID)"
+)
+
+
+@router.post(
+    "/events",
+    response_model=EventRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Dedektörden olay al",
+    responses={
+        200: {"description": "Olay zaten var (aynı `event_id` ya da bastırma); mevcut olay döner"},
+        413: {"description": "Görüntü 5 MB'tan büyük"},
+        422: {"description": "Geçersiz veri, bilinmeyen tür, kamera/bölge ya da JPEG olmayan görüntü"},
+    },
+)
+def receive_event(
+    db: DbSession,
+    response: Response,
+    data: Annotated[str, Form(description=DATA_DESCRIPTION)],
+    snapshot: Annotated[
+        UploadFile | None, File(description="İsteğe bağlı JPEG kare, en fazla 5 MB")
+    ] = None,
+):
+    """Dedektörün kesinleşen ihlali bildirdiği uç (`multipart/form-data`, başlık `X-API-Key`).
+
+    - Yeni olay **201**. `severity` türden doldurulur; `created_at` = `timestamp`, ancak sunucu
+      saatinden 60 sn'den fazla ilerideyse sunucu saati.
+    - Aynı `event_id` daha önce geldiyse yeni kayıt açılmaz: **200** + mevcut olay.
+    - Aynı `camera_id` + `track_id` + `type` son `DUPLICATE_WINDOW_SECONDS` içinde varsa **200** +
+      mevcut olay (`track_id` null ise bastırma yok).
+    - Kamera yok ya da pasif, bölge başka kameranın, tür bilinmiyor → **422**.
+    - Görüntü `MEDIA_DIR/snapshots/` altına yazılır; yazılamazsa olay görüntüsüz kaydedilir.
+    """
+    payload = parse_event_data(data)
+    event, created = ingest_event(db, payload, snapshot)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    loaded = db.scalar(
+        select(AnomalyEvent)
+        .where(AnomalyEvent.id == event.id)
+        .options(selectinload(AnomalyEvent.camera), selectinload(AnomalyEvent.zone))
+    )
+    return EventRead.model_validate(loaded)
+
+
+@router.get(
+    "/cameras",
+    response_model=list[InternalCameraRead],
+    summary="Dedektör için aktif kameralar",
+)
+def list_internal_cameras(db: DbSession):
+    """Yalnızca aktif kameralar, id sırasıyla. `stream_url` parolası **açık** döner:
+    bu uç yalnızca dedektör içindir, anahtarla korunur ve panelde kullanılmaz.
+    """
+    return db.scalars(select(Camera).where(Camera.is_active).order_by(Camera.id)).all()

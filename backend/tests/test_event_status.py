@@ -42,7 +42,7 @@ def make_event(db_session):
             severity=EVENT_TYPE_SEVERITY[EventType.no_helmet],
             confidence=0.9,
             bbox=[0.1, 0.2, 0.3, 0.4],
-            model_version="yolo26n-exp1",
+            model_version="yolo11s-helmet-v1",
             status=status,
         )
         db_session.add(event)

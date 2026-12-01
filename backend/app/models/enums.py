@@ -52,6 +52,7 @@ class AuditAction(StrEnum):
 
     user_login = "user.login"
     user_created = "user.created"
+    event_created = "event.created"
     event_status_changed = "event.status_changed"
     camera_created = "camera.created"
     camera_updated = "camera.updated"

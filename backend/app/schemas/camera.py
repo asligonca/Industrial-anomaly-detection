@@ -77,3 +77,13 @@ class CameraRead(BaseModel):
     @property
     def code(self) -> str:
         return camera_code(self.id)
+
+
+class InternalCameraRead(BaseModel):
+    """`GET /api/internal/cameras` öğesi. Dedektör bağlanabilsin diye `stream_url` maskelenmez."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    stream_url: str | None
+    is_active: bool

@@ -28,7 +28,7 @@ from app.models.enums import (
     ZoneRuleType,
 )
 
-MODEL_VERSION = "yolo26n-exp1"
+MODEL_VERSION = "yolo11s-helmet-v1"
 EVENT_COUNT = 50
 DAYS_BACK = 7
 RANDOM_SEED = 42

@@ -44,7 +44,7 @@ def data(db_session, operator_user):
             confidence=confidence,
             bbox=[0.1, 0.2, 0.3, 0.4],
             track_id=7,
-            model_version="yolo26n-exp1",
+            model_version="yolo11s-helmet-v1",
             status=status,
             created_at=_at(created_at),
         )
@@ -90,7 +90,7 @@ def test_list_default_sort_and_shape(client, data):
     assert item["camera"] == {"id": data["c1"].id, "name": "Üretim Hattı A", "area": "Üretim"}
     assert item["zone"] == {"id": data["z1"].id, "name": "KKD alanı"}
     assert item["bbox"] == [0.1, 0.2, 0.3, 0.4]
-    assert item["model_version"] == "yolo26n-exp1"
+    assert item["model_version"] == "yolo11s-helmet-v1"
     assert item["track_id"] == 7
     assert item["severity"] == "high"
     assert item["snapshot_url"] is None
