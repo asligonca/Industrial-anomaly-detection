@@ -42,7 +42,8 @@ def test_helmet_never_triggers():
 
 def test_separate_tracks_each_report():
     t = make()
-    events = run(t, [[det(1, "no_helmet"), det(2, "no_helmet")]] * 5)
+    other = (0.5, 0.1, 0.6, 0.2)
+    events = run(t, [[det(1, "no_helmet"), det(2, "no_helmet", bbox=other)]] * 5)
     assert sorted(e.track_id for e in events) == [1, 2]
 
 
@@ -95,6 +96,16 @@ def test_neighbor_visible_at_same_time_is_reported():
     run(t, [[det(1, "no_helmet")]] * 5)
     events = run(t, [[det(1, "no_helmet"), det(2, "no_helmet", bbox=near)]] * 5, start=1.0)
     assert [e.track_id for e in events] == [2]
+
+
+def test_nested_duplicate_box_on_same_head_is_one_event():
+    # Model aynı kafaya iç içe iki kutu çizdi, tracker ikisine ayrı numara verdi.
+    t = make()
+    big, small = (0.57, 0.11, 0.71, 0.40), (0.60, 0.22, 0.68, 0.38)
+    events = run(t, [[det(1, "no_helmet", bbox=big)]] * 5)
+    events += run(t, [[det(1, "no_helmet", bbox=big), det(9, "no_helmet", bbox=small)]] * 5,
+                  start=1.0)
+    assert [e.track_id for e in events] == [1]
 
 
 def test_new_track_far_away_is_reported():

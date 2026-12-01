@@ -55,6 +55,16 @@ class _TrackState:
     reported: dict = field(default_factory=dict)   # olay türü -> _Reported
 
 
+def _overlap_of_smaller(a: BBox, b: BBox) -> float:
+    """Kesişim alanı / küçük kutunun alanı. İç içe kutularda 1'e yakındır."""
+    iw = min(a[2], b[2]) - max(a[0], b[0])
+    ih = min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return iw * ih / smaller if smaller > 0 else 0.0
+
+
 def _is_near(a: BBox, b: BBox, radius: float) -> bool:
     """İki kutunun merkezleri, b'nin boyutunun `radius` katından yakın mı?"""
     acx, acy = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2
@@ -79,6 +89,7 @@ class ViolationTracker:
         self.forget_after_s = forget_after_s
         self.dedup_s = dedup_s
         self.dedup_radius = dedup_radius
+        self.overlap_same = 0.6              # iç içe kutu eşiği (küçük kutunun oranı)
         self._tracks: dict[int, _TrackState] = {}
         self._recent: list[_Reported] = []
         self.suppressed = 0                  # kimlik değişimi yüzünden engellenen olay sayısı
@@ -161,11 +172,20 @@ class ViolationTracker:
         return event_type in state.reported, hits
 
     def _find_lost(self, event_type: str, bbox: BBox, now: float) -> _Reported | None:
+        """Bu ihlal, zaten raporlanmış bir kişiye mi ait?
+
+        - Sahibi görünmüyorsa: yakınlardaysa aynı kişi (kimlik değişimi).
+        - Sahibi görünüyorsa: kutular iç içeyse aynı kişi. Model bazen aynı kafaya
+          iç içe iki kutu çizer ve tracker ikisine ayrı numara verir. Yan yana duran
+          iki farklı kişinin kutuları bu kadar örtüşmez.
+        """
         for rep in self._recent:
-            if (rep.type == event_type
-                    and rep.last_seen < now           # sahibi bu karede görünmüyor
-                    and now - rep.last_seen <= self.dedup_s
-                    and _is_near(bbox, rep.bbox, self.dedup_radius)):
+            if rep.type != event_type or now - rep.last_seen > self.dedup_s:
+                continue
+            if rep.last_seen < now:                   # sahibi bu karede görünmüyor
+                if _is_near(bbox, rep.bbox, self.dedup_radius):
+                    return rep
+            elif _overlap_of_smaller(bbox, rep.bbox) >= self.overlap_same:
                 return rep
         return None
 
