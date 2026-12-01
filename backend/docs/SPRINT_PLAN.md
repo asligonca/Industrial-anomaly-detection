@@ -107,16 +107,18 @@ Tablolar (FE-12 / #25 kararları işlendi):
 
 **Hedef:** Kayıtlı videoda baretsiz kişi görününce 1–2 saniye içinde panelde alarm.
 
-- [ ] Cudi ile olay JSON formatı: `camera_id`, `type`, `confidence`, `bbox`, `track_id`, `timestamp`, kare görüntüsü
-- [ ] `POST /internal/events` (API anahtarıyla korumalı)
-- [ ] Kare görüntüsü `media/snapshots/`'a, DB'de sadece yolu
-- [ ] Tekrar alarm bastırma: aynı `track_id` + tür için X saniye içinde yeni kayıt açma
+- [x] Cudi ile olay JSON formatı (`multipart/form-data`: `data` JSON + isteğe bağlı `snapshot` JPEG): `camera_id`, `type`, `confidence`, `bbox`, `track_id`, `model_version`, `timestamp` (UTC, saat dilimli), `zone_id`, `event_id` (UUID)
+- [x] `POST /api/internal/events` (`X-API-Key` başlığı, `INTERNAL_API_KEY`; anahtar ayarlı değilse 503, yanlışsa 401). Yeni olay 201; `created_at` = `timestamp`, sunucu saatinden 60 sn'den fazla ilerideyse sunucu saati; kamera yok/pasif, bölge başka kameranın, tür bilinmiyor → 422; `event.created` audit kaydı (kullanıcı `null`)
+- [x] Tekrar gönderim: `anomaly_events.event_id` (String(36), unique); aynı `event_id` yeniden gelirse yeni kayıt açılmaz, 200 + mevcut olay
+- [x] Kare görüntüsü `MEDIA_DIR/snapshots/`'a rastgele adla (yalnızca JPEG, en fazla 5 MB, aşarsa 413), DB'de sadece göreli yol; yazılamazsa olay görüntüsüz kaydedilir
+- [x] Tekrar alarm bastırma: aynı `camera_id` + `track_id` + `type` için `DUPLICATE_WINDOW_SECONDS` (30) içinde yeni kayıt açma, 200 + mevcut olay; `track_id` null ise bastırma yok
+- [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye)
 - [ ] `WS /ws/alarms?token=<JWT>`: mesaj `{"type": "event.created" | "event.updated", "data": AnomalyEvent}`
 - [ ] `GET /api/cameras/{id}/stream?token=<JWT>` (MJPEG, MVP)
-- [ ] `GET /api/events/{id}/snapshot?token=<JWT>`: olay görüntüsünü döner; `snapshot_url` bu adresi gösterir, görüntü yoksa `snapshot_url: null`
-- [ ] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); loglarda `token` parametresi maskelenir
+- [x] `GET /api/events/{id}/snapshot?token=<JWT>`: olay görüntüsünü döner; `snapshot_url` bu adresi gösterir, görüntü yoksa `snapshot_url: null`
+- [x] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); dosya yolu `MEDIA_DIR` dışına çıkamaz; uvicorn erişim logunda `token` parametresi maskelenir
 - [ ] (İleride) görüntü/akış için ana JWT yerine kısa ömürlü token: `POST /api/cameras/{id}/stream-token`
-- [ ] Dedektör `bbox`'ı 0–1 normalize `[x1, y1, x2, y2]` ve `model_version` ile gönderir
+- [x] Dedektör `bbox`'ı 0–1 normalize `[x1, y1, x2, y2]` ve `model_version` ile gönderir
 - [ ] Dedektör ayrı süreçte
 
 ## Sprint 4 — Ajan araçları ve mevzuat RAG (21 Aralık – 3 Ocak)
@@ -150,7 +152,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - type → severity (ilk sürüm): restricted_zone → critical, no_helmet → high, no_vest → medium; `info` ihlal olmayan olaylar için
 - `area` = grup (Üretim / Depo …), `location` = kameranın tam yeri
 - Ajan tarafı (Emre): `/api/assistant/query`, `/api/events/{id}/analysis`, `/api/agents/status`
-- Model YOLO26 ailesi; arayüzde/dokümanda "YOLOv11-s" yazılmaz
+- Model: YOLO11s (`yolo11s-helmet-v1`)
 - Yanıtta `snapshot_path` (sunucu yolu) dönmez; `snapshot_url` görüntü yoksa `null`. `track_id`, kamera `location` ve `stream_url` de `null` olabilir
 - Giriş isteği form-encoded (`application/x-www-form-urlencoded`)
 

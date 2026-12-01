@@ -1,11 +1,14 @@
 from typing import Annotated, Any
+from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
     computed_field,
+    field_validator,
     model_validator,
 )
 
@@ -160,3 +163,35 @@ class EventStats(BaseModel):
     by_camera: list[CameraCount]
     by_day: list[DayCount]
     by_hour: list[HourCount]
+
+
+UnitFloat = Annotated[float, Field(ge=0, le=1)]
+
+
+class InternalEventCreate(BaseModel):
+    """`POST /api/internal/events` isteğindeki `data` JSON'u (dedektör gönderir).
+
+    `severity` gönderilmez, backend `type`'tan doldurur. Bilinmeyen alanlar yok sayılır.
+    """
+
+    camera_id: int
+    type: EventType
+    confidence: UnitFloat
+    bbox: Annotated[
+        list[UnitFloat],
+        Field(min_length=4, max_length=4, description="[x1, y1, x2, y2], kareye göre 0–1"),
+    ]
+    track_id: int | None = None
+    model_version: Annotated[str, Field(min_length=1, max_length=50)]
+    timestamp: Annotated[AwareDatetime, Field(description="Tespit anı, saat dilimli (UTC önerilir)")]
+    zone_id: int | None = None
+    event_id: Annotated[UUID, Field(description="Dedektörün olay kimliği; tekrar gönderimde aynı kalır")]
+
+    @field_validator("bbox")
+    @classmethod
+    def _ordered_box(cls, value: list[float]) -> list[float]:
+        """Kutunun sol üst köşesi sağ alt köşesinden önce gelmeli: `x1 < x2`, `y1 < y2`."""
+        x1, y1, x2, y2 = value
+        if x1 >= x2 or y1 >= y2:
+            raise ValueError("bbox [x1, y1, x2, y2] olmalı; x1 < x2 ve y1 < y2")
+        return value

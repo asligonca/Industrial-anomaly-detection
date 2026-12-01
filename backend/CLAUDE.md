@@ -59,7 +59,7 @@ Bir uç veya görev bittiğinde, cevabının sonuna aşağıdaki listeyi **Berka
 4. **Küçük PR** — Bu iş tek başına PR olabilecek kadar küçük mü? PR açıklamasına hangi uçların eklendiğini yaz.
 5. **Haber ver** — Merge sonrası ucu kullanacak kişiye yazılacak mesajı hazırla:
    - Olay, kamera, bölge, kullanıcı, giriş, istatistik uçları → **Aslı** (mock'tan gerçek API'ye geçecek)
-   - `POST /internal/events`, snapshot → **Cudi** (dedektör buraya gönderecek)
+   - `POST /api/internal/events`, `GET /api/internal/cameras`, snapshot → **Cudi** (dedektör buraya gönderecek)
    - `POST /api/assistant/query`, ajan araçları → **Emre**
    Mesaj: uç adresi + örnek istek/yanıt + varsa sözleşmeden fark.
 6. **SPRINT_PLAN.md** — İlgili maddeyi `[x]` yap.

@@ -31,6 +31,7 @@ class AnomalyEvent(Base):
     snapshot_path: Mapped[str | None] = mapped_column(String(500))
     track_id: Mapped[int | None]
     model_version: Mapped[str] = mapped_column(String(50))
+    event_id: Mapped[str | None] = mapped_column(String(36), unique=True, index=True)
     status: Mapped[EventStatus] = mapped_column(
         Enum(EventStatus, native_enum=False, length=20), default=EventStatus.new, index=True
     )

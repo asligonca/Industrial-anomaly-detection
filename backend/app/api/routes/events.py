@@ -1,11 +1,14 @@
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.deps import CurrentUser, DbSession, PaginationParams, paginate
+from app.api.deps import CurrentUser, DbSession, PaginationParams, paginate, user_from_token
 from app.api.errors import UNAUTHORIZED_RESPONSE
+from app.core.config import settings
 from app.models import AlarmAction, AnomalyEvent
 from app.models.enums import EVENT_STATUS_TRANSITIONS, AuditAction, AuditTargetType
 from app.schemas.common import Page
@@ -84,6 +87,52 @@ def _load_event_detail(db: Session, event_id: int) -> AnomalyEvent:
 def get_event(event_id: int, db: DbSession, _user: CurrentUser):
     """Liste öğesi + durum geçmişi (`actions`, eskiden yeniye)."""
     return EventDetail.model_validate(_load_event_detail(db, event_id))
+
+
+def _snapshot_file(snapshot_path: str | None) -> Path | None:
+    """DB'deki göreli yolu `MEDIA_DIR` içinde gerçek bir dosyaya çevirir.
+
+    Yol boşsa, `MEDIA_DIR` dışına çıkıyorsa (`..`, mutlak yol, bağlantı) ya da dosya yoksa `None`.
+    """
+    if not snapshot_path:
+        return None
+    root = Path(settings.media_dir).resolve()
+    candidate = (root / snapshot_path).resolve()
+    if not candidate.is_relative_to(root) or not candidate.is_file():
+        return None
+    return candidate
+
+
+@router.get(
+    "/{event_id}/snapshot",
+    response_class=FileResponse,
+    summary="Olay görüntüsü",
+    responses={
+        200: {"content": {"image/jpeg": {}}, "description": "JPEG görüntü"},
+        404: {"description": "Olay ya da görüntüsü yok"},
+    },
+)
+def get_event_snapshot(
+    event_id: int,
+    db: DbSession,
+    token: Annotated[
+        str | None,
+        Query(description="JWT; `<img>` başlık gönderemediği için sorgu parametresiyle"),
+    ] = None,
+):
+    """Olayın JPEG karesini döner; `snapshot_url` bu adresi gösterir.
+
+    Token `?token=` ile gelir (geçersiz, süresi dolmuş ya da yoksa 401). Erişim loglarında
+    `token` değeri maskelenir. Olay ya da görüntü yoksa 404.
+    """
+    user_from_token(db, token)
+    event = db.get(AnomalyEvent, event_id)
+    if event is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Olay bulunamadı")
+    path = _snapshot_file(event.snapshot_path)
+    if path is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Olayın görüntüsü yok")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private"})
 
 
 @router.patch(

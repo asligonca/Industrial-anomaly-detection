@@ -128,7 +128,7 @@ def test_status_change_writes_from_to(operator_client, db_session, operator_user
         severity=EVENT_TYPE_SEVERITY[EventType.no_vest],
         confidence=0.8,
         bbox=[0.1, 0.2, 0.3, 0.4],
-        model_version="yolo26n-exp1",
+        model_version="yolo11s-helmet-v1",
     )
     db_session.add(event)
     db_session.commit()

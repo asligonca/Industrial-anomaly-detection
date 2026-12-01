@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,6 +13,17 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = Field(default=60, ge=1)
     cors_origins: list[str] = ["http://localhost:5173"]
+    internal_api_key: str = Field(
+        default="", description="Dedektörün `X-API-Key` başlığı; boşsa internal uçlar 503 döner"
+    )
+    media_dir: Path = Field(
+        default=Path("media"), description="Olay görüntülerinin kök klasörü"
+    )
+    duplicate_window_seconds: int = Field(
+        default=30,
+        ge=0,
+        description="Aynı kamera + track + türde tekrar olay açılmayan süre; 0 = bastırma kapalı",
+    )
 
     model_config = SettingsConfigDict(env_file=".env")
 
