@@ -28,7 +28,7 @@ sink:
   type: jsonl                       # backend hazır olunca: http
   path: output/events.jsonl
   # type: http
-  # url: http://localhost:8080/api/internal/events
+  # url: http://localhost:8000/api/internal/events
   # api_key: ${BARET_API_KEY}       # anahtar ortam değişkeninden okunur, dosyaya yazma
   timeout_s: 10
   max_retries: 3

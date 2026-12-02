@@ -38,13 +38,17 @@ kareler `output/snapshots/` klasörüne yazılır. Backend hazır olunca:
 ```yaml
 sink:
   type: http
-  url: http://localhost:8080/api/internal/events
+  url: http://localhost:8000/api/internal/events
   api_key: ${BARET_API_KEY}
 ```
 
 ```bash
 export BARET_API_KEY=...        # Windows: set BARET_API_KEY=...
 ```
+
+`BARET_API_KEY` backend `.env`'deki `INTERNAL_API_KEY` ile aynı olmalı. Yapılandırmadaki her
+`camera_id` backend'de kayıtlı ve aktif bir kamera olmalı, yoksa backend olayı `422` ile reddeder
+(kayıtlı kameralar: `GET /api/internal/cameras`, aynı anahtarla).
 
 ## Canlı akış (panel için)
 
