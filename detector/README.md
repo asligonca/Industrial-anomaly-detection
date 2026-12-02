@@ -38,7 +38,7 @@ kareler `output/snapshots/` klasörüne yazılır. Backend hazır olunca:
 ```yaml
 sink:
   type: http
-  url: http://localhost:8000/api/internal/events
+  url: http://127.0.0.1:8000/api/internal/events
   api_key: ${BARET_API_KEY}
 ```
 
@@ -49,6 +49,10 @@ export BARET_API_KEY=...        # Windows: set BARET_API_KEY=...
 `BARET_API_KEY` backend `.env`'deki `INTERNAL_API_KEY` ile aynı olmalı. Yapılandırmadaki her
 `camera_id` backend'de kayıtlı ve aktif bir kamera olmalı, yoksa backend olayı `422` ile reddeder
 (kayıtlı kameralar: `GET /api/internal/cameras`, aynı anahtarla).
+
+Windows'ta adres olarak `localhost` değil `127.0.0.1` yazın: `localhost` önce IPv6'yı (`::1`)
+dener, sunucu yalnızca `127.0.0.1`'i dinliyorsa her yeni bağlantı 2 sn gecikir (ölçüldü).
+Aynısı backend'in `DETECTOR_STREAM_URL` ayarı için de geçerli.
 
 ## Canlı akış (panel için)
 
