@@ -2,7 +2,7 @@ import type { EventStatusUpdate } from '@/types'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isConflict } from '../client'
 import { updateEventStatus } from '../events'
-import { queryKeys } from '../queryKeys'
+import { eventDataFilter, queryKeys } from '../queryKeys'
 
 /**
  * Olay durumunu değiştirir. Yanıt güncel olay detayı: detay önbelleğe doğrudan yazılır (ayrı GET
@@ -24,7 +24,7 @@ export function useUpdateEventStatus() {
     },
     onError: (error) => {
       if (isConflict(error)) {
-        return queryClient.invalidateQueries({ queryKey: queryKeys.events.all })
+        return queryClient.invalidateQueries(eventDataFilter)
       }
     },
   })

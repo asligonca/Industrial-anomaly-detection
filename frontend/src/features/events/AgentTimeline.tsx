@@ -1,4 +1,4 @@
-import { isNotFound } from '@/api/client'
+import { ApiError, isNotFound } from '@/api/client'
 import { useEventAnalysis } from '@/api/hooks/useEventAnalysis'
 import { Card } from '@/components/ui/Card'
 import { ErrorBox } from '@/components/ui/ErrorBox'
@@ -7,8 +7,20 @@ import { cn } from '@/lib/cn'
 import { formatSeconds, formatTime } from '@/lib/format'
 import { ANALYSIS_ANCHOR } from '@/lib/eventLinks'
 import { agentLabels } from '@/lib/labels'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+
+/** Kayıtlı analiz hemen gelir; bundan uzun süren bekleme ilk üretimdir, kullanıcıya söylenir. */
+const SLOW_HINT_MS = 2_000
+
+/** Analiz alınamadığında kutudaki metin (hepsinde "Tekrar dene" var). */
+function analysisErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 503) return 'Analiz şu anda üretilemiyor.'
+    if (error.status === 504) return 'Analiz zaman aşımına uğradı.'
+  }
+  return 'Analiz yüklenemedi.'
+}
 
 /**
  * Olayı işleyen ajanların sırayla verdiği kararlar. Son adım (karar) turuncu işaretlenir.
@@ -19,12 +31,19 @@ export function AgentTimeline({ eventId }: { eventId: number }) {
   const { hash } = useLocation()
   const cardRef = useRef<HTMLDivElement>(null)
   const loaded = !analysis.isPending
+  const [slow, setSlow] = useState(false)
 
   useEffect(() => {
     if (loaded && hash === `#${ANALYSIS_ANCHOR}`) {
       cardRef.current?.scrollIntoView({ block: 'start' })
     }
   }, [loaded, hash])
+
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setSlow(true), SLOW_HINT_MS)
+    return () => clearTimeout(timer)
+  }, [loaded])
 
   return (
     <Card
@@ -43,6 +62,11 @@ export function AgentTimeline({ eventId }: { eventId: number }) {
 
       {analysis.isPending ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Analiz yükleniyor">
+          {slow && (
+            <p className="text-sm text-zinc-500">
+              Ajanlar olayı analiz ediyor; ilk açılışta 20 saniye kadar sürebilir.
+            </p>
+          )}
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />
@@ -50,7 +74,10 @@ export function AgentTimeline({ eventId }: { eventId: number }) {
       ) : analysis.isError && isNotFound(analysis.error) ? (
         <p className="text-sm text-zinc-500">Bu olay için analiz yok.</p>
       ) : analysis.isError ? (
-        <ErrorBox message="Analiz yüklenemedi." onRetry={() => void analysis.refetch()} />
+        <ErrorBox
+          message={analysisErrorText(analysis.error)}
+          onRetry={() => void analysis.refetch()}
+        />
       ) : analysis.data.steps.length === 0 ? (
         <p className="text-sm text-zinc-500">Bu olay için analiz yok.</p>
       ) : (

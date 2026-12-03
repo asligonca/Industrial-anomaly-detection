@@ -1,10 +1,11 @@
 import type { EventFilters, EventStatsRange } from '@/types'
+import type { InvalidateQueryFilters } from '@tanstack/react-query'
 import type { PageQuery } from './pageQuery'
 
 /**
  * Sorgu anahtarları tek yerde. Hiyerarşik: ['events'] geçersiz kılınınca
  * ['events', 'list', ...] ['events', 'stats', ...], ['events', 'detail', id] ve
- * ['events', 'analysis', id] da yenilenir.
+ * ['events', 'analysis', id] da yenilenir (analizi dışarıda bırakmak için `eventDataFilter`).
  */
 export const queryKeys = {
   cameras: {
@@ -38,3 +39,12 @@ export const queryKeys = {
     stats: (range: EventStatsRange) => ['events', 'stats', range] as const,
   },
 }
+
+/**
+ * Olay sorgularının hepsi, ajan analizi hariç. Analiz bir kez üretilip saklanır, değişmez. İlk
+ * üretimi 20 sn sürebilir: o sırada yenilemek süren isteği iptal edip üretimi baştan başlatırdı.
+ */
+export const eventDataFilter = {
+  queryKey: queryKeys.events.all,
+  predicate: (query) => query.queryKey[1] !== 'analysis',
+} satisfies InvalidateQueryFilters

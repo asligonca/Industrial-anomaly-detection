@@ -2,7 +2,8 @@ import { isOpenStatus } from '@/lib/eventRules'
 import { eventTypeLabel } from '@/lib/labels'
 import type { AssistantResponse } from '@/types'
 import { http, HttpResponse } from 'msw'
-import { addAgentLog, cameraNameOf, db } from '../db'
+import { addAgentLog, cameraNameOf, cameraOnline, db } from '../db'
+import { llmFault } from '../llm'
 import type { EventRow } from '../rows'
 import { apiPath, authed, errorResponse, invalidBody, readJsonObject } from '../utils'
 
@@ -37,8 +38,12 @@ function respond(query: string): AssistantResponse {
   }
 
   if (/kamera|çevrimdışı|aktif/.test(text)) {
-    const online = db.cameras.filter((c) => c.is_active).length
-    const offline = db.cameras.filter((c) => !c.is_active).map((c) => c.name)
+    const states = db.cameras.map((c) => ({ name: c.name, online: cameraOnline(c) }))
+    if (states.some((s) => s.online === null)) {
+      return { answer: 'Dedektöre ulaşılamıyor; kameraların durumu bilinmiyor.', actions: [] }
+    }
+    const online = states.filter((s) => s.online).length
+    const offline = states.filter((s) => !s.online).map((s) => s.name)
     return {
       answer: `${online} kamera çevrimiçi. Çevrimdışı: ${offline.length ? offline.join(', ') : 'yok'}.`,
       actions: [],
@@ -69,14 +74,46 @@ function respond(query: string): AssistantResponse {
   }
 }
 
+/** Backend `ASSISTANT_RATE_LIMIT_PER_MINUTE` varsayılanı: kullanıcı başına son 60 sn'de 10 soru. */
+const RATE_LIMIT = 10
+const RATE_WINDOW_MS = 60_000
+const QUERY_MAX_LENGTH = 500
+
+/** Kullanıcı id -> sayılan soruların zamanı (backend'deki kayan pencere). */
+const hits = new Map<number, number[]>()
+
+/** Sınır dolmadıysa soruyu sayar ve null döner; dolduysa beklenecek saniye. Reddedilen sayılmaz. */
+function hitRateLimit(userId: number): number | null {
+  const now = Date.now()
+  const recent = (hits.get(userId) ?? []).filter((at) => at > now - RATE_WINDOW_MS)
+  hits.set(userId, recent)
+  if (recent.length >= RATE_LIMIT) {
+    return Math.max(1, Math.ceil((recent[0]! + RATE_WINDOW_MS - now) / 1000))
+  }
+  recent.push(now)
+  return null
+}
+
 export const assistantHandlers = [
   http.post(
     apiPath('/assistant/query'),
     authed(async ({ request, user }) => {
+      // Backend gibi gövde önce doğrulanır: 422 sınıra sayılmaz, 503 / 504 sayılır.
       const body = await readJsonObject(request)
       if (!body) return invalidBody()
       const query = typeof body.query === 'string' ? body.query.trim() : ''
-      if (!query) return errorResponse(422, 'query is required')
+      if (!query || query.length > QUERY_MAX_LENGTH) {
+        return errorResponse(422, `Soru 1–${QUERY_MAX_LENGTH} karakter olmalı`)
+      }
+      const retryAfter = hitRateLimit(user.id)
+      if (retryAfter !== null) {
+        return HttpResponse.json(
+          { detail: `Çok fazla soru sordunuz; ${retryAfter} saniye sonra tekrar deneyin` },
+          { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+        )
+      }
+      const fault = await llmFault()
+      if (fault) return fault
 
       const result = respond(query)
       addAgentLog(user, query, result.answer)

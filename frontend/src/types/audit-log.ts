@@ -5,6 +5,8 @@ import type { UserRef } from './user'
 export type AuditAction =
   | 'user.login'
   | 'user.created'
+  /** Dedektörden gelen olay kaydedildi; `user: null` (sistem). */
+  | 'event.created'
   | 'event.status_changed'
   | 'camera.created'
   | 'camera.updated'

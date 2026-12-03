@@ -49,7 +49,7 @@ export const cameras: Camera[] = [
     name: 'Kaynak Atölyesi',
     location: 'Tesis 1 · Atölye',
     stream_url: 'rtsp://10.0.1.15/stream',
-    // Çevrimdışı durumunu test etmek için kapalı.
+    // Pasif durumunu test etmek için kapalı (çevrimdışı: KAM-04, `mocks/db.ts`).
     is_active: false,
     area: 'Üretim',
     created_at: atDay(120, '10:00:00'),

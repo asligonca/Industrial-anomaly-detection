@@ -9,7 +9,7 @@ import { useSpeechRecognition } from '@/lib/speech/useSpeechRecognition'
 import { useAssistantStore } from '@/store/assistant'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AssistantMessageItem } from './AssistantMessageItem'
-import { ASSISTANT_PANEL_ID, ASSISTANT_SUGGESTIONS } from './constants'
+import { ASSISTANT_PANEL_ID, ASSISTANT_QUERY_MAX_LENGTH, ASSISTANT_SUGGESTIONS } from './constants'
 import { useAssistantChat } from './useAssistantChat'
 
 /**
@@ -159,6 +159,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            maxLength={ASSISTANT_QUERY_MAX_LENGTH}
             placeholder="Bir şey sorun"
             aria-label="Asistana sorun"
             enterKeyHint="send"

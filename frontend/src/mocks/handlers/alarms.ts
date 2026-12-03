@@ -6,8 +6,11 @@ import type { EventRow } from '../rows'
 import { createSimulatedEvent, startSimulator } from '../simulator'
 import { userFromToken } from '../utils'
 
-/** Backend'in geçersiz token'da kullanacağı kapanış kodu (WebSocket'te HTTP 401 yok). */
-const UNAUTHORIZED_CODE = 4401
+/**
+ * Backend'in geçersiz token'da kullandığı kapanış kodu (WebSocket'te HTTP 401 yok): 1008 policy
+ * violation. Token yok, geçersiz ya da kullanıcı pasif; bağlantı açıkken süresi dolunca da gelir.
+ */
+const UNAUTHORIZED_CODE = 1008
 
 /** `WS /ws/alarms?token=<JWT>` (`/api` öneksiz). Sorgu dizgisi eşleşmede yok sayılır. */
 const alarms = ws.link(config.wsUrl)
