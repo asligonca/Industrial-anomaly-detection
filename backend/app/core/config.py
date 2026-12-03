@@ -31,6 +31,20 @@ class Settings(BaseSettings):
     detector_stream_key: str = Field(
         default="", description="Dedektör akış sunucusunun `X-API-Key` değeri (`stream.api_key`)"
     )
+    gemini_api_key: str = Field(
+        default="",
+        description="Gemini API anahtarı; boşsa asistan ve analiz kapalı, ajanlar `down` görünür",
+    )
+    gemini_model: str = Field(
+        default="gemini-3.8-flash",
+        description="Asistan ve analizin kullandığı Gemini modeli; varsayılanı Emre değiştirebilir",
+    )
+    assistant_timeout_seconds: float = Field(
+        default=20, gt=0, description="Asistan ya da analiz bu sürede bitmezse 504"
+    )
+    assistant_rate_limit_per_minute: int = Field(
+        default=10, ge=1, description="Kullanıcı başına dakikadaki asistan sorusu; aşılırsa 429"
+    )
 
     model_config = SettingsConfigDict(env_file=".env")
 

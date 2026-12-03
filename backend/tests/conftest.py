@@ -10,14 +10,28 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import settings
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
 from app.models import User
 from app.models.enums import UserRole
+from app.services.rate_limit import assistant_limiter
 
 TEST_PASSWORD = "parola123"
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limit() -> None:
+    """Hız sınırı sayacı süreç genelinde; kullanıcı id'leri testler arasında tekrar eder."""
+    assistant_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def no_gemini_key(monkeypatch) -> None:
+    """Geliştiricinin `.env`'indeki anahtarla testlerden gerçek Gemini çağrısı yapılmasın."""
+    monkeypatch.setattr(settings, "gemini_api_key", "")
 
 
 @pytest.fixture

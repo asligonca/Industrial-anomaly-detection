@@ -8,6 +8,10 @@ UNAUTHORIZED_RESPONSE: dict[int | str, dict[str, Any]] = {
 FORBIDDEN_RESPONSE: dict[int | str, dict[str, Any]] = {
     403: {"description": "Yalnızca admin"}
 }
+ASSISTANT_RESPONSES: dict[int | str, dict[str, Any]] = {
+    503: {"description": "Asistan şu anda kullanılamıyor"},
+    504: {"description": "Asistan `ASSISTANT_TIMEOUT_SECONDS` içinde yanıt vermedi"},
+}
 
 
 def body_field_error(field: str, message: str, error_type: str, value: Any) -> HTTPException:
