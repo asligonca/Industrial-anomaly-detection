@@ -122,6 +122,8 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] `GET /api/cameras/{id}/stream?token=<JWT>` (MJPEG, MVP): dedektörün `/stream/{id}` akışını `DETECTOR_STREAM_URL` + `DETECTOR_STREAM_KEY` (`X-API-Key`) ile açıp aynı `Content-Type` ile aktarır
   - Token yok/geçersiz 401; kamera yok/pasif 404; dedektöre ulaşılamaz, 503 döner ya da adres ayarlı değilse 503; dedektör 404 → 404, diğer → 502
   - İzleyici ayrılınca dedektör bağlantısı kapanır; `httpx` artık `requirements.txt`'te
+  - `DETECTOR_STREAM_URL` örneği `http://127.0.0.1:8001`: Windows'ta `localhost` önce IPv6'yı (`::1`) denediği için bağlantı ~2 sn gecikiyordu (2065 ms → 8 ms)
+- [x] `GET /api/cameras` öğelerinde `online: bool | null`: dedektörün `/health` ucundan (0,5 sn zaman aşımı, 5 sn önbellek); pasif kamera ya da `/health`'te olmayan kamera `false`, dedektör adresi yok ya da ulaşılamıyorsa `null`; POST/PATCH yanıtında yok
 - [x] `GET /api/events/{id}/snapshot?token=<JWT>`: olay görüntüsünü döner; `snapshot_url` bu adresi gösterir, görüntü yoksa `snapshot_url: null`
 - [x] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); dosya yolu `MEDIA_DIR` dışına çıkamaz; uvicorn erişim logunda `token` parametresi maskelenir
 - [ ] (İleride) görüntü/akış için ana JWT yerine kısa ömürlü token: `POST /api/cameras/{id}/stream-token`

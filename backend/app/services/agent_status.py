@@ -4,7 +4,10 @@ Yalnızca gerçekten bilinen değerler doldurulur; bilinmeyen sayı `None` döne
 """
 
 import logging
+import threading
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from time import monotonic
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -29,9 +32,12 @@ from app.services.events import FACILITY_TZ
 log = logging.getLogger(__name__)
 
 HEALTH_TIMEOUT_SECONDS = 2.0
+CAMERA_LIST_HEALTH_TIMEOUT_SECONDS = 0.5
+HEALTH_CACHE_SECONDS = 5.0
 
 
 class CameraHealth(BaseModel):
+    camera_id: int
     online: bool
     fps: float
 
@@ -39,26 +45,68 @@ class CameraHealth(BaseModel):
 class DetectorHealth(BaseModel):
     cameras: list[CameraHealth]
 
+    def online_by_camera(self) -> dict[int, bool]:
+        return {camera.camera_id: camera.online for camera in self.cameras}
 
-def health_client() -> httpx.Client:
+
+def _detector_base_url() -> str:
+    return settings.detector_stream_url.strip().rstrip("/")
+
+
+def health_client(timeout: float = HEALTH_TIMEOUT_SECONDS) -> httpx.Client:
     """Dedektörün `/health` ucuna bağlanan istemci. Testler sahte upstream için değiştirir."""
-    return httpx.Client(timeout=HEALTH_TIMEOUT_SECONDS)
+    return httpx.Client(timeout=timeout)
 
 
-def fetch_detector_health() -> DetectorHealth | None:
+def fetch_detector_health(timeout: float = HEALTH_TIMEOUT_SECONDS) -> DetectorHealth | None:
     """Dedektörün kamera durumları; adres ayarlı değilse ya da okunamazsa `None`."""
-    base = settings.detector_stream_url.strip().rstrip("/")
+    base = _detector_base_url()
     if not base:
         return None
     headers = {"X-API-Key": settings.detector_stream_key} if settings.detector_stream_key else {}
     try:
-        with health_client() as client:
+        with health_client(timeout) as client:
             response = client.get(f"{base}/health", headers=headers)
             response.raise_for_status()
         return DetectorHealth.model_validate_json(response.content)
     except (httpx.HTTPError, httpx.InvalidURL, ValidationError):
         log.info("Dedektör durumu okunamadı", exc_info=True)
         return None
+
+
+@dataclass
+class _CachedHealth:
+    base_url: str
+    value: DetectorHealth | None
+    expires_at: float
+
+
+_health_cache: _CachedHealth | None = None
+_health_cache_lock = threading.Lock()
+
+
+def cached_detector_health() -> DetectorHealth | None:
+    """Kamera listesi için `/health`: kısa zaman aşımıyla okunur, `HEALTH_CACHE_SECONDS` saklanır.
+
+    Okunamayan sonuç (`None`) da saklanır; dedektör kapalıyken her liste isteği zaman aşımını
+    beklemez. Kilit, eşzamanlı isteklerin dedektöre aynı anda gitmesini önler. Önbellek adrese
+    bağlıdır: `DETECTOR_STREAM_URL` değişirse yeniden okunur.
+    """
+    global _health_cache
+    base = _detector_base_url()
+    with _health_cache_lock:
+        cached = _health_cache
+        if cached is not None and cached.base_url == base and monotonic() < cached.expires_at:
+            return cached.value
+        value = fetch_detector_health(CAMERA_LIST_HEALTH_TIMEOUT_SECONDS)
+        _health_cache = _CachedHealth(base, value, monotonic() + HEALTH_CACHE_SECONDS)
+        return value
+
+
+def clear_health_cache() -> None:
+    global _health_cache
+    with _health_cache_lock:
+        _health_cache = None
 
 
 def _watcher(db: Session, health: DetectorHealth | None) -> WatcherAgent:

@@ -79,6 +79,18 @@ class CameraRead(BaseModel):
         return camera_code(self.id)
 
 
+class CameraListItem(CameraRead):
+    """`GET /api/cameras` öğesi: `CameraRead` + dedektöre göre çevrimiçi durumu."""
+
+    online: bool | None = Field(
+        default=None,
+        description=(
+            "Dedektör `/health`'e göre: çevrimiçiyse `true`, değilse ya da kamera pasifse `false`; "
+            "dedektör adresi yoksa ya da ulaşılamıyorsa `null`. Birkaç saniye önbelleklenir."
+        ),
+    )
+
+
 class InternalCameraRead(BaseModel):
     """`GET /api/internal/cameras` öğesi. Dedektör bağlanabilsin diye `stream_url` maskelenmez."""
 
