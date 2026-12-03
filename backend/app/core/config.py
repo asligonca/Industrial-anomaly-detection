@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     )
     detector_stream_url: str = Field(
         default="",
-        description="Dedektörün akış sunucusu (ör. `http://localhost:8001`); boşsa canlı akış 503",
+        description="Dedektörün akış sunucusu (ör. `http://127.0.0.1:8001`); boşsa canlı akış 503",
     )
     detector_stream_key: str = Field(
         default="", description="Dedektör akış sunucusunun `X-API-Key` değeri (`stream.api_key`)"

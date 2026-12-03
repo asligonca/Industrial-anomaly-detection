@@ -17,6 +17,7 @@ from app.db.session import get_db
 from app.main import app
 from app.models import User
 from app.models.enums import UserRole
+from app.services.agent_status import clear_health_cache
 from app.services.rate_limit import assistant_limiter
 
 TEST_PASSWORD = "parola123"
@@ -26,6 +27,12 @@ TEST_PASSWORD = "parola123"
 def fresh_rate_limit() -> None:
     """Hız sınırı sayacı süreç genelinde; kullanıcı id'leri testler arasında tekrar eder."""
     assistant_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def fresh_health_cache() -> None:
+    """Kamera listesinin `/health` önbelleği süreç genelinde; testler arasında sızmasın."""
+    clear_health_cache()
 
 
 @pytest.fixture(autouse=True)

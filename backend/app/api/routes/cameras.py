@@ -19,6 +19,7 @@ from app.models.enums import AuditAction, AuditTargetType
 from app.schemas.camera import (
     MASK,
     CameraCreate,
+    CameraListItem,
     CameraRead,
     CameraUpdate,
     camera_code,
@@ -26,6 +27,7 @@ from app.schemas.camera import (
 )
 from app.db.session import get_db
 from app.schemas.common import Page
+from app.services.agent_status import cached_detector_health
 from app.services.audit import record_audit
 from app.services.detector_stream import open_camera_stream
 
@@ -41,11 +43,30 @@ def _masked_url_error(value: str) -> HTTPException:
     )
 
 
-@router.get("", response_model=Page[CameraRead], summary="Kameraları listele")
+def _online(camera: CameraListItem, states: dict[int, bool] | None) -> bool | None:
+    if not camera.is_active:
+        return False
+    if states is None:
+        return None
+    return states.get(camera.id, False)
+
+
+@router.get("", response_model=Page[CameraListItem], summary="Kameraları listele")
 def list_cameras(db: DbSession, pagination: PaginationParams, _user: CurrentUser):
-    """Aktif ve pasif bütün kameraları id sırasıyla döner. Giriş yapmış herkes görebilir."""
+    """Aktif ve pasif bütün kameraları id sırasıyla döner. Giriş yapmış herkes görebilir.
+
+    Her öğede `online`: kamera pasifse `false`; dedektör adresi yoksa ya da ulaşılamıyorsa `null`;
+    aksi hâlde dedektörün `/health` yanıtındaki durum (orada olmayan kamera `false`). `/health`
+    kısa zaman aşımıyla okunur ve birkaç saniye önbelleklenir; liste dedektör yüzünden yavaşlamaz.
+    Sayfada aktif kamera yoksa dedektöre hiç gidilmez.
+    """
     stmt = select(Camera).order_by(Camera.id)
-    return paginate(db, stmt, pagination, CameraRead)
+    page = paginate(db, stmt, pagination, CameraListItem)
+    health = cached_detector_health() if any(c.is_active for c in page.items) else None
+    states = health.online_by_camera() if health is not None else None
+    for camera in page.items:
+        camera.online = _online(camera, states)
+    return page
 
 
 @router.post(

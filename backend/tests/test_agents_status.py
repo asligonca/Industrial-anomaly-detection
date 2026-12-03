@@ -40,7 +40,7 @@ def fake_detector(monkeypatch, handler) -> list[httpx.Request]:
     monkeypatch.setattr(
         agent_status,
         "health_client",
-        lambda: httpx.Client(transport=httpx.MockTransport(record)),
+        lambda timeout=None: httpx.Client(transport=httpx.MockTransport(record)),
     )
     return requests
 
