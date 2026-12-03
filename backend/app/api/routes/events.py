@@ -7,10 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import CurrentUser, DbSession, PaginationParams, paginate, user_from_token
-from app.api.errors import UNAUTHORIZED_RESPONSE
+from app.api.errors import ASSISTANT_RESPONSES, UNAUTHORIZED_RESPONSE
 from app.core.config import settings
 from app.models import AlarmAction, AnomalyEvent
 from app.models.enums import EVENT_STATUS_TRANSITIONS, AuditAction, AuditTargetType
+from app.schemas.agent import EventAnalysisRead
 from app.schemas.common import Page
 from app.schemas.event import (
     EventDetail,
@@ -20,6 +21,7 @@ from app.schemas.event import (
     event_code,
 )
 from app.services.alarms import alarm_broadcaster
+from app.services.assistant import get_or_create_analysis
 from app.services.audit import record_audit
 from app.services.events import (
     EventFilters,
@@ -88,6 +90,21 @@ def _load_event_detail(db: Session, event_id: int) -> AnomalyEvent:
 def get_event(event_id: int, db: DbSession, _user: CurrentUser):
     """Liste öğesi + durum geçmişi (`actions`, eskiden yeniye)."""
     return EventDetail.model_validate(_load_event_detail(db, event_id))
+
+
+@router.get(
+    "/{event_id}/analysis",
+    response_model=EventAnalysisRead,
+    summary="Olayın ajan analizi",
+    responses={404: {"description": "Olay bulunamadı"}, **ASSISTANT_RESPONSES},
+)
+def get_event_analysis(event_id: int, db: DbSession, _user: CurrentUser):
+    """Ajanların sırayla verdiği kararlar: `{event_id, steps: [{agent, at, text}], total_ms}`.
+
+    İlk istekte analiz üretilip kaydedilir, sonrakiler kaydı döner. Üretilemezse 503, süre
+    aşılırsa 504; ikisinde de kayıt açılmaz, sonraki istek yeniden dener.
+    """
+    return get_or_create_analysis(db, event_id)
 
 
 def _snapshot_file(snapshot_path: str | None) -> Path | None:

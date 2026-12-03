@@ -1,6 +1,6 @@
 # Backend Sprint Planı — Akıllı Endüstriyel Güvenlik Sistemi
 
-Sorumlu: Berkay Gündoğan · Son güncelleme: 1 Aralık 2026
+Sorumlu: Berkay Gündoğan · Son güncelleme: 3 Aralık 2026
 Kaynak doküman: https://claude.ai/artifact/NGXrmUzDrS4cNsjNyECM2F
 
 ## Özet
@@ -46,7 +46,8 @@ Tablolar (FE-12 / #25 kararları işlendi):
 | `zones` | id, camera_id → cameras, name, polygon (JSON), rule_type, is_active | silme = soft delete (`is_active=False`), eski olaylar bölgesini kaybetmesin diye; polygon `[[x, y], ...]`, 0–1 normalize; liste varsayılan olarak yalnızca aktif bölgeleri döner; rule_type enum: restricted, ppe_helmet_vest, ppe_helmet, ppe_vest, forklift_proximity, smoke_fire, person_near_equipment (Cudi ile netleşecek) |
 | `anomaly_events` | id, camera_id, zone_id, type, severity, confidence, bbox (JSON), snapshot_path, track_id, model_version, status, created_at | status: `new` / `reviewing` / `confirmed` / `false_alarm`; severity: `critical` / `high` / `medium` / `info` (backend `type`'tan doldurur); `bbox` = `[x1, y1, x2, y2]`, 0–1 normalize; `code` ("OLY-014") ve `snapshot_url` DB'de yok, yanıtta üretilir; `type` enum'u şimdilik restricted_zone, no_helmet, no_vest (diğerleri Cudi ile netleşince; `smoke_fire`/`smoke_detected` adı tekleşecek) |
 | `alarm_actions` | id, event_id, user_id, from_status, to_status, note, created_at | olayın durum geçmişi; `GET /api/events/{id}` yanıtında `actions` olarak döner. Yanıt biçimi: `{id, event_id, from_status, to_status, note, user: {id, username} \| null, created_at}` (`user_id` yerine `user`; kullanıcı silinmişse `null`), eskiden yeniye |
-| `agent_logs` | id, user_id, query, response, created_at | Sprint 4'te doldurulacak |
+| `agent_logs` | id, user_id → users, query, response, created_at | Sprint 4'te; yalnızca başarılı asistan yanıtları |
+| `event_analyses` | id, event_id → anomaly_events (unique), steps (JSON), total_ms, created_at | Sprint 4'te; olay başına tek ajan analizi |
 | `audit_logs` | id, user_id (null olabilir), action, target_type, target_id, details (JSON), created_at | Sprint 2'de; yönetim işlemleri ve durum değişiklikleri |
 
 ### 1. hafta — modeller ve Alembic
@@ -132,12 +133,14 @@ Tablolar (FE-12 / #25 kararları işlendi):
 **Hedef:** "Son 1 saatte A bölgesinde kaç ihlal oldu?" sorusuna doğru yanıt.
 
 - [x] Ajan araçları (`app/agents/tools.py`): `get_events`, `get_event_summary`, `get_camera_status`, `acknowledge_alarm` (yalnızca `new` olaya öneri; onaylanınca → `reviewing`); `TOOLS` kayıt defteri + `run_tool`
-- [ ] Emre ile Gemini function calling bağlantısı (declaration'lar `TOOLS` şemalarından)
-- [ ] `POST /api/assistant/query` → `{answer, actions}`; `actions` sadece öneri, uygulama ön yüz onayıyla `PATCH /api/events/{id}/status` üzerinden
-- [ ] Gemini anahtarı sadece backend `.env`'de; LLM'e görüntü değil metaveri
-- [ ] Timeout + hız sınırı
+- [ ] Emre ile Gemini function calling bağlantısı (declaration'lar `TOOLS` şemalarından): `app/agents/assistant.py` içindeki `answer_query` ve `analyze_event` (şimdilik `AssistantUnavailable` fırlatan yer tutucu; sözleşme docstring'de)
+- [x] `POST /api/assistant/query` `{query}` (1–500 karakter) → `{answer, actions}`; `actions` sadece öneri, uygulama ön yüz onayıyla `PATCH /api/events/{id}/status` üzerinden; giriş yapmış herkes; başarılı yanıtlar `agent_logs`'a
+- [x] Ayarlar: `GEMINI_API_KEY`, `GEMINI_MODEL`, `ASSISTANT_TIMEOUT_SECONDS` (20), `ASSISTANT_RATE_LIMIT_PER_MINUTE` (10)
+- [ ] Gemini anahtarı sadece backend `.env`'de (ayar hazır); LLM'e görüntü değil metaveri (Gemini bağlantısıyla)
+- [x] Timeout + hız sınırı: kullanılamıyor 503, süre aşımı 504, dakikalık sınır 429 + `Retry-After` (kullanıcı başına, bellek içi, tek süreç)
 - [ ] PostgreSQL + pgvector; `regulation_chunks` ve `search_regulations(query)`
-- [ ] Olay analizi (`GET /api/events/{id}/analysis`) için saklama yeri Emre ile: `agent_logs` sorgu bazlı, olay analizi için ayrı tablo
+- [x] Olay analizi `GET /api/events/{id}/analysis` → `{event_id, steps: [{agent, at, text}], total_ms}`; ayrı `event_analyses` tablosu, ilk istekte üretilip saklanır; olay yoksa 404, üretilemezse 503 / 504 (kayıt açılmaz)
+- [x] `GET /api/agents/status`: Gözcü dedektörün `/health` ucundan (ulaşılamazsa `down`, sayılar `null`); Mevzuat ve Koordinatör `GEMINI_API_KEY` yoksa `down`; `decisions_today` = bugün (İstanbul) kaydedilen analiz; `rules`, `ms_per_frame` şimdilik `null`; `busy` henüz üretilmiyor
 
 ## Sprint 5 — Docker, test, güvenlik, README (4–17 Ocak)
 
