@@ -9,10 +9,14 @@ import { eventCode, eventTypeLabel } from '@/lib/labels'
 import type { AnomalyEvent } from '@/types'
 import { Link } from 'react-router-dom'
 
-/** Son kaç karar. Her olay ajan hattından geçer: olay = karar. */
+/** Listede kaç olay. */
 const DECISION_COUNT = 5
 
-/** Son kararlar: en yeni olaylar (tüm durumlar). Satır olayın ajan analizine götürür. */
+/**
+ * Son kararlar: en yeni olaylar (tüm durumlar). Satır olayın ajan analizine götürür; analiz
+ * henüz üretilmediyse ilk açılışta üretilir. Bu yüzden liste, Koordinatör kartındaki "bugün N
+ * karar" (kaydedilen analiz sayısı) ile tutmayabilir.
+ */
 export function RecentDecisions() {
   const events = useEvents({ limit: DECISION_COUNT })
 

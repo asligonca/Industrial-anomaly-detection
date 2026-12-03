@@ -16,6 +16,7 @@ const statusChangeText: Record<EventStatus, string> = {
 const actionTexts: Record<AuditAction, (label: string) => string> = {
   'user.login': () => 'Oturum açıldı',
   'user.created': (label) => `${label} kullanıcısı eklendi`,
+  'event.created': (label) => `${label} olayı tespit edildi`,
   'event.status_changed': (label) => `${label} olayının durumu değişti`,
   'camera.created': (label) => `${label} kamerası eklendi`,
   'camera.updated': (label) => `${label} kamerası yapılandırıldı`,

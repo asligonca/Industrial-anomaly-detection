@@ -1,7 +1,8 @@
 import { cameraCode } from '@/lib/labels'
+import { mockCameraFrame } from '@/lib/mockCameraAssets'
 import type { Camera } from '@/types'
-import { http, HttpResponse } from 'msw'
-import { addAuditLog, db, nextId } from '../db'
+import { bypass, http, HttpResponse } from 'msw'
+import { addAuditLog, cameraOnline, db, findCamera, nextId } from '../db'
 import {
   apiPath,
   authed,
@@ -14,6 +15,8 @@ import {
   parseId,
   readJsonObject,
   readPage,
+  unauthorized,
+  userFromToken,
 } from '../utils'
 
 /** Formda zorunlu metin alanları (`location` boş olabilir). */
@@ -40,15 +43,39 @@ const toResponse = (camera: Camera): Camera => ({
   stream_url: camera.stream_url && maskStreamPassword(camera.stream_url),
 })
 
+/** Liste öğesi: yanıt + dedektöre göre `online`. Backend gibi POST / PATCH yanıtında yok. */
+const toListItem = (camera: Camera): Camera => ({
+  ...toResponse(camera),
+  online: cameraOnline(camera),
+})
+
 export const cameraHandlers = [
   http.get(
     apiPath('/cameras'),
     authed(({ request }) => {
       const page = readPage(new URL(request.url).searchParams)
       if (page instanceof Response) return page
-      return HttpResponse.json(paginate(db.cameras.map(toResponse), page))
+      return HttpResponse.json(paginate(db.cameras.map(toListItem), page))
     }),
   ),
+
+  /**
+   * Canlı akış. Backend dedektörün MJPEG akışını aktarır; mock kameranın sabit karesini
+   * (`public/assets/cam-N.png`) döner. `<img>` başlık gönderemez: yalnızca `?token=` geçerli.
+   */
+  http.get<{ id: string }>(apiPath('/cameras/:id/stream'), async ({ request, params }) => {
+    if (!userFromToken(new URL(request.url).searchParams.get('token'))) return unauthorized()
+    const id = parseId(params.id)
+    if (id instanceof Response) return id
+    const camera = findCamera(id)
+    const online = camera ? cameraOnline(camera) : false
+    if (online === null) return errorResponse(503, 'Dedektöre ulaşılamıyor')
+    if (!online) return errorResponse(404, 'Kamera akışı yok')
+    const frame = await fetch(bypass(mockCameraFrame(id)))
+    return new HttpResponse(await frame.arrayBuffer(), {
+      headers: { 'Content-Type': frame.headers.get('Content-Type') ?? 'image/png' },
+    })
+  }),
 
   http.post(
     apiPath('/cameras'),

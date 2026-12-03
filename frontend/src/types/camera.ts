@@ -15,6 +15,13 @@ export interface Camera {
   /** Ekrandaki kamera grubu (Üretim, Depo...). SQL'de `GROUP` ayrılmış kelime olduğu için `area`. */
   area: string
   created_at: string
+  /**
+   * Dedektöre göre bağlantı durumu, yalnızca `GET /cameras` listesinde (POST / PATCH yanıtında
+   * yok). `true` çevrimiçi; `false` çevrimdışı, dedektörde çalışmıyor ya da kamera pasif; `null`
+   * dedektöre ulaşılamıyor (durum bilinmiyor, çevrimdışı gösterilmez). Backend ~5 sn önbellekler.
+   * Okumak için `lib/cameraConnection`.
+   */
+  online?: boolean | null
 }
 
 /** `POST /cameras` gövdesi. `location` boş, `is_active` verilmezse `true`. */

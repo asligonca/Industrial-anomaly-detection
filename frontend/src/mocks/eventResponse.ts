@@ -3,7 +3,7 @@ import { cameraNameOf, db, findCamera } from './db'
 import type { EventRow } from './rows'
 
 /** Mock'taki tüm tespitler aynı modelden geliyor sayılır. */
-export const MODEL_VERSION = 'yolo26n-exp1'
+export const MODEL_VERSION = 'yolo11s-helmet-v1'
 
 /** Liste öğesi: satır + kamera ve bölge özeti, model sürümü (backend `selectinload` ile ekler). */
 export function toEventResponse(row: EventRow): AnomalyEvent {

@@ -1,5 +1,3 @@
-import { config } from '@/config'
-import { mockCameraFrame } from '@/lib/mockCameraAssets'
 import type { Camera, CameraCreate, CameraUpdate, Paginated } from '@/types'
 import { apiBaseUrl, apiRequest, withToken } from './client'
 
@@ -22,10 +20,11 @@ export function updateCamera(id: number, update: CameraUpdate) {
 }
 
 /**
- * Kamera kartındaki görüntünün adresi. `<img src>` olarak kullanılır.
- * Mock: `public/assets/cam-N.png` statik karesi (`mockCameraFrame`). Gerçek: `GET /cameras/{id}/stream` (MJPEG).
- * `<img>` Authorization başlığı gönderemez; token `?token=` ile gider (`withToken`).
+ * Kamera kartındaki görüntünün adresi: `GET /cameras/{id}/stream` (MJPEG). `<img src>` olarak
+ * kullanılır. `<img>` Authorization başlığı gönderemez; token `?token=` ile gider (`withToken`).
+ * Hata kodunu (`401`, `404`, `503`) `<img>` göremez, yalnızca `onError` gelir.
+ * Mock modda aynı adresi MSW yakalar ve `public/assets/cam-N.png` karesini döner.
  */
 export function cameraFrameUrl(id: number): string {
-  return withToken(config.useMock ? mockCameraFrame(id) : `${apiBaseUrl()}/cameras/${id}/stream`)
+  return withToken(`${apiBaseUrl()}/cameras/${id}/stream`)
 }

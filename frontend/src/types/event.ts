@@ -42,7 +42,7 @@ export interface AnomalyEvent {
   snapshot_url: string | null
   /** Takip yapılmayan tespitlerde `null`. */
   track_id: number | null
-  /** Tespit modelinin sürümü, örn. "yolo26n-exp1". */
+  /** Tespit modelinin sürümü, örn. "yolo11s-helmet-v1". */
   model_version: string
   status: EventStatus
   created_at: string
