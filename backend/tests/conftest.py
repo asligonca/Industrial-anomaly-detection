@@ -37,8 +37,9 @@ def fresh_health_cache() -> None:
 
 @pytest.fixture(autouse=True)
 def no_gemini_key(monkeypatch) -> None:
-    """Geliştiricinin `.env`'indeki anahtarla testlerden gerçek Gemini çağrısı yapılmasın."""
+    """Geliştiricinin `.env`'indeki anahtarlarla testlerden gerçek model çağrısı yapılmasın."""
     monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "groq_api_key", "")
 
 
 @pytest.fixture
