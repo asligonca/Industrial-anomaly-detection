@@ -2,8 +2,9 @@ import type { BBox } from '@/types'
 import { publicAssetUrl } from './publicAssetUrl'
 
 /**
- * Yalnızca mock modda: kamera karesi `public/assets/cam-1.png` … `cam-6.png`. Sonradan eklenen
- * kameralar (7, 8 …) bu 6 kareyi sırayla kullanır; "Bağlantı yok" görünmez.
+ * Yalnızca mock modda: kamera karesi `public/assets/cam-1.png` … `cam-6.png` (mock akış ucu
+ * `GET /cameras/{id}/stream` bunu döner). Sonradan eklenen kameralar (7, 8 …) bu 6 kareyi sırayla
+ * kullanır.
  */
 const ASSET_COUNT = 6
 

@@ -1,8 +1,9 @@
 import { canChangeStatus, severityRank } from '@/lib/eventRules'
 import { eventStatuses, severities } from '@/lib/labels'
 import type { EventSortField, EventStatus, Severity } from '@/types'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { buildEventAnalysis } from '../analysis'
+import { llmFault } from '../llm'
 import { db, findCamera, setEventStatus } from '../db'
 import { toDetail, toEventResponse } from '../eventResponse'
 import { broadcastAlarm } from './alarms'
@@ -20,6 +21,12 @@ import {
 
 /** Backend notu en fazla 500 karakter kabul eder. */
 const NOTE_MAX_LENGTH = 500
+
+/**
+ * Analizin ilk üretimi. Backend'de Gemini 20 sn'ye kadar sürebilir; mock kısa bekler ki arayüzün
+ * "analiz ediliyor" notu görünsün.
+ */
+const ANALYSIS_GENERATION_MS = 2_500
 
 /** Saat dilimli ISO tarih-saat: sonu `Z` ya da `+03:00` gibi. Yalnızca tarih kabul edilmez. */
 const AWARE_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i
@@ -190,11 +197,23 @@ export const eventHandlers = [
     }),
   ),
 
+  /**
+   * Backend gibi analiz ilk istekte üretilip kaydedilir, sonrakiler hemen döner. Üretilemezse
+   * (`llm-down` / `llm-timeout`) kayıt açılmaz, sonraki istek yeniden dener.
+   */
   http.get<{ id: string }>(
     apiPath('/events/:id/analysis'),
-    authed<{ id: string }>(({ params }) => {
+    authed<{ id: string }>(async ({ params }) => {
       const event = findEvent(params.id)
-      return event instanceof Response ? event : HttpResponse.json(buildEventAnalysis(event))
+      if (event instanceof Response) return event
+      const analysis = buildEventAnalysis(event)
+      if (!db.analyses.has(event.id)) {
+        const fault = await llmFault()
+        if (fault) return fault
+        await delay(ANALYSIS_GENERATION_MS)
+        db.analyses.set(event.id, { at: new Date().toISOString(), total_ms: analysis.total_ms })
+      }
+      return HttpResponse.json(analysis)
     }),
   ),
 

@@ -1,6 +1,7 @@
 import { cameraFrameUrl } from '@/api/cameras'
 import { Badge } from '@/components/ui/Badge'
 import { severityTones } from '@/components/ui/badgeTones'
+import { cameraConnection } from '@/lib/cameraConnection'
 import { cn } from '@/lib/cn'
 import { cameraCode, eventTypeLabel, severityLabels } from '@/lib/labels'
 import type { Camera } from '@/types'
@@ -9,8 +10,24 @@ import { Link } from 'react-router-dom'
 import { CameraClock } from './CameraClock'
 import type { CameraHighlight } from './cameraHighlights'
 
-/** Görüntü yüklenemezse yeniden deneme aralığı. */
-const FRAME_RETRY_MS = 15_000
+/**
+ * Görüntü yüklenemezse yeniden deneme aralığı. Dedektör 30 sn kare göndermezse akış biter;
+ * backend birkaç saniye sonra yeniden istemeyi öneriyor.
+ */
+const FRAME_RETRY_MS = 5_000
+
+/**
+ * Kartın durumu: pasif ve çevrimdışı kamerada akış hiç istenmez. Durum bilinmiyorsa (`online:
+ * null`) akış denenir; gelmezse "Görüntü yok".
+ */
+type FeedState = 'inactive' | 'offline' | 'no_signal' | 'live'
+
+const feedTexts: Record<FeedState, { badge: string; overlay: string | null }> = {
+  inactive: { badge: 'PASİF', overlay: 'Kamera pasif' },
+  offline: { badge: 'ÇEVRİMDIŞI', overlay: 'Kamera çevrimdışı' },
+  no_signal: { badge: 'GÖRÜNTÜ YOK', overlay: 'Görüntü yok' },
+  live: { badge: 'CANLI', overlay: null },
+}
 
 interface CameraTileProps {
   camera: Camera
@@ -36,31 +53,45 @@ export function CameraTile({
   // Her deneme yeni bir <img> açar (key), tarayıcı adresi yeniden ister.
   const [attempt, setAttempt] = useState(0)
 
-  // Kamera kapatılıp yeniden açılınca eski hata taşınmasın (React'in "prop değişince state
-  // sıfırla" kalıbı: render sırasında, efekt olmadan).
-  const [wasActive, setWasActive] = useState(camera.is_active)
-  if (wasActive !== camera.is_active) {
-    setWasActive(camera.is_active)
-    setFrameFailed(false)
+  const connection = cameraConnection(camera)
+  // Pasif ya da çevrimdışı kamerada akış istenmez (backend zaten 404 döner).
+  const streamable = connection === 'online' || connection === 'unknown'
+
+  // Bağlantı durumu değişince (kamera açıldı, dedektör döndü) eski hata taşınmasın; hata varsa
+  // akış hemen yeniden istenir (yoksa hata vermiş <img> "CANLI" altında kalırdı). Çalışan akışa
+  // dokunulmaz. React'in "prop değişince state sıfırla" kalıbı: render sırasında, efekt olmadan.
+  const [prevConnection, setPrevConnection] = useState(connection)
+  if (prevConnection !== connection) {
+    setPrevConnection(connection)
+    if (frameFailed) {
+      setFrameFailed(false)
+      setAttempt((n) => n + 1)
+    }
   }
 
   // Görüntü gelmediyse bir süre sonra yeniden dene; bağlantı dönünce kart kendiliğinden canlanır.
   useEffect(() => {
-    if (!frameFailed || !camera.is_active) return
+    if (!frameFailed || !streamable) return
     const timer = setTimeout(() => {
       setFrameFailed(false)
       setAttempt((n) => n + 1)
     }, FRAME_RETRY_MS)
     return () => clearTimeout(timer)
-  }, [frameFailed, camera.is_active])
+  }, [frameFailed, streamable])
 
-  // Kamera kapalıysa ya da görüntü gelmiyorsa ikisi de "bağlantı yok" sayılır.
-  const offline = !camera.is_active || frameFailed
+  const feed: FeedState =
+    connection === 'inactive' || connection === 'offline'
+      ? connection
+      : frameFailed
+        ? 'no_signal'
+        : 'live'
+  const live = feed === 'live'
+  const texts = feedTexts[feed]
   const code = cameraCode(camera.id)
 
   const content = (
     <>
-      {camera.is_active && (
+      {streamable && (
         <img
           key={attempt}
           src={cameraFrameUrl(camera.id)}
@@ -79,9 +110,9 @@ export function CameraTile({
         className="absolute inset-x-0 bottom-0 h-[32%] bg-linear-to-t from-zinc-900/75 to-transparent"
       />
 
-      {offline && (
+      {texts.overlay && (
         <div className="absolute inset-0 grid place-items-center bg-zinc-900/82 text-sm text-zinc-200">
-          Bağlantı yok
+          {texts.overlay}
         </div>
       )}
 
@@ -100,12 +131,12 @@ export function CameraTile({
       <div className="absolute top-3 right-3 flex h-[26px] items-center gap-1.5 rounded-badge bg-zinc-900/85 px-2.5 font-mono text-xs text-white">
         <span
           aria-hidden
-          className={cn('size-[7px] rounded-full', offline ? 'bg-zinc-400' : 'bg-danger')}
+          className={cn('size-[7px] rounded-full', live ? 'bg-danger' : 'bg-zinc-400')}
         />
-        {offline ? 'KAPALI' : 'CANLI'}
+        {texts.badge}
       </div>
 
-      {!offline && (
+      {live && (
         <div className="absolute bottom-3 left-4">
           <CameraClock />
         </div>

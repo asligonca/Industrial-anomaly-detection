@@ -29,4 +29,14 @@ export const auditLogs: AuditLog[] = [
     details: { label: 'OLY-010', from: 'reviewing', to: 'confirmed' },
     created_at: today('09:12:00'),
   },
+  {
+    id: 4,
+    // Dedektörün açtığı olay: sistem işlemi.
+    user: null,
+    action: 'event.created',
+    target_type: 'event',
+    target_id: 14,
+    details: { label: 'OLY-014' },
+    created_at: today('13:02:17'),
+  },
 ]

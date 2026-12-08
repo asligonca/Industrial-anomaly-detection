@@ -1,4 +1,4 @@
-import { queryKeys } from '@/api/queryKeys'
+import { eventDataFilter, queryKeys } from '@/api/queryKeys'
 import { config } from '@/config'
 import { eventCode, eventTypeLabel } from '@/lib/labels'
 import { useAuthStore } from '@/store/auth'
@@ -13,9 +13,11 @@ const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 30_000
 
 /**
- * Backend token geçersizse bağlantıyı bu kodla kapatır (WebSocket'te HTTP 401 yok). 1008 (policy
- * violation) da aynı anlamda kabul edilir. Bu kodlarda yeniden denenmez: REST isteği 401 alıp
- * oturumu zaten kapatır.
+ * Oturum geçersiz (WebSocket'te HTTP 401 yok). Backend 1008 (policy violation) kullanır: token yok,
+ * geçersiz ya da kullanıcı pasif; bağlantı açıkken token'ın süresi dolunca da (`exp` anında).
+ * 4401 de aynı anlamda kabul edilir. Bu kodlarda yeniden denenmez: oturum, sonraki REST isteği
+ * 401 alınca kapanır. 1013 (istemci mesajlara yetişemedi) ve diğerleri: artan beklemeyle yeniden
+ * bağlanılır, olaylar yeniden çekilir.
  */
 const UNAUTHORIZED_CLOSE_CODES = new Set([4401, 1008])
 
@@ -40,13 +42,15 @@ function notifyNewEvent({ data: event }: AlarmMessage) {
 }
 
 /**
- * Olaylarla ilgili bütün sorgular (liste, açık sayaç, istatistik, detay) `['events']` altında:
- * hepsi yenilenir. Analiz değişmez ama ucuz; ayrı tutmaya değmez. Ajan hattı (son karar) da.
+ * Olaylarla ilgili sorgular (liste, açık sayaç, istatistik, detay) `['events']` altında: hepsi
+ * yenilenir; ajan analizi hariç (değişmez, bkz. `eventDataFilter`). Ajan hattı (son karar) ve
+ * denetim kayıtları da (dedektörün açtığı olay `event.created` kaydı düşer).
  */
 function refreshEvents(queryClient: QueryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.events.all }),
+    queryClient.invalidateQueries(eventDataFilter),
     queryClient.invalidateQueries({ queryKey: queryKeys.agents.all }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.auditLogs.all }),
   ])
 }
 

@@ -1,7 +1,7 @@
 import { eventCode } from '@/lib/labels'
 import { mockCameraFrame, mockSubjectBox } from '@/lib/mockCameraAssets'
 import type { AlarmMessage, EventType, Severity } from '@/types'
-import { db, nextId } from './db'
+import { addAuditLog, db, nextId } from './db'
 import type { EventRow } from './rows'
 
 /** Yeni sahte olay aralığı. */
@@ -47,6 +47,8 @@ export function createSimulatedEvent(): EventRow | null {
     created_at: new Date().toISOString(),
   }
   db.events.push(row)
+  // Backend gibi: dedektörün açtığı olay sistem işlemi olarak denetim kaydına düşer.
+  addAuditLog(null, 'event.created', { type: 'event', id }, { label: row.code })
   return row
 }
 

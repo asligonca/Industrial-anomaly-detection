@@ -9,6 +9,7 @@ import type {
   AuditDetails,
   AuditLog,
   AuditTargetType,
+  Camera,
   EventStatus,
   User,
 } from '@/types'
@@ -18,6 +19,7 @@ import { cameras } from './data/cameras'
 import { events } from './data/events'
 import { mockPasswords, users } from './data/users'
 import { zones } from './data/zones'
+import { hasFault } from './faults'
 import type { EventRow } from './rows'
 
 export const db = {
@@ -30,10 +32,28 @@ export const db = {
   auditLogs: structuredClone(auditLogs),
   /** Kullanıcı adı -> parola. Yalnızca mock; yeni kullanıcı eklenince buraya da yazılır. */
   passwords: structuredClone(mockPasswords),
+  /**
+   * Kaydedilmiş ajan analizleri (backend `event_analyses`): olay id -> kaydedildiği an ve süre.
+   * Backend gibi analiz olay ilk açıldığında üretilir.
+   */
+  analyses: new Map<number, { at: string; total_ms: number }>(),
 }
+
+/** Dedektörün çevrimdışı bildirdiği aktif kameralar (çevrimdışı durumunu denemek için). */
+const DETECTOR_OFFLINE_CAMERAS = new Set([4])
 
 /** Kamera kaydı (silinmiş / bilinmeyen id'de `undefined`). */
 export const findCamera = (id: number) => db.cameras.find((c) => c.id === id)
+
+/**
+ * Backend'deki `online` hesabı: pasif kamera `false`; dedektöre ulaşılamıyorsa `null`; değilse
+ * dedektörün bildirdiği durum. Mock dedektörü sonradan eklenen kameraları da çevrimiçi bildirir.
+ */
+export function cameraOnline(camera: Pick<Camera, 'id' | 'is_active'>): boolean | null {
+  if (!camera.is_active) return false
+  if (hasFault('detector-down')) return null
+  return !DETECTOR_OFFLINE_CAMERAS.has(camera.id)
+}
 
 /**
  * Kameranın adı; kamera yoksa "Bilinmeyen kamera". Kod değil: ekranlar zaten "KAM-07 · ad" yazıyor,

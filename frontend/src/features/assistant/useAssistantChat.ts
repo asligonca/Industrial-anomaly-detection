@@ -1,4 +1,4 @@
-import { isConflict } from '@/api/client'
+import { ApiError, isConflict } from '@/api/client'
 import { useAssistantQuery } from '@/api/hooks/useAssistantQuery'
 import { useUpdateEventStatus } from '@/api/hooks/useUpdateEventStatus'
 import { assistantActions } from '@/lib/eventRules'
@@ -8,6 +8,28 @@ import { useAssistantStore, type AssistantProposal, type ProposalRef } from '@/s
 import { useUiStore } from '@/store/ui'
 import type { AssistantAction } from '@/types'
 import { useCallback } from 'react'
+import { ASSISTANT_QUERY_MAX_LENGTH } from './constants'
+
+/** Sorunun yanıtı alınamadığında asistanın balonu (ve sesli okuması). */
+function askErrorText(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.status) {
+      case 0:
+        return 'Sunucuya ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.'
+      // Dakikalık soru sınırı. `detail` kaç saniye bekleneceğini söyler (`Retry-After` başlığı
+      // CORS'ta açık olmadığından tarayıcıdan okunamıyor).
+      case 429:
+        return error.message.replace(/\.?$/, '.')
+      case 422:
+        return `Soru boş olamaz ve en fazla ${ASSISTANT_QUERY_MAX_LENGTH} karakter olabilir.`
+      case 503:
+        return 'Asistan şu anda kullanılamıyor.'
+      case 504:
+        return 'Yanıt zaman aşımına uğradı, tekrar deneyin.'
+    }
+  }
+  return 'Asistana ulaşılamadı. Biraz sonra tekrar deneyin.'
+}
 
 /**
  * Asistan konuşmasının mantığı: soru gönder, yanıtı ekle ve (açıksa) sesli oku, öneriyi onayla.
@@ -46,7 +68,7 @@ export function useAssistantChat() {
       addMessage('user', text)
       askAsync(text).then(
         (response) => reply(response.answer, response.actions),
-        () => reply('Asistana ulaşılamadı. Biraz sonra tekrar deneyin.'),
+        (error: unknown) => reply(askErrorText(error)),
       )
     },
     [addMessage, askAsync, isPending, reply, stop],
