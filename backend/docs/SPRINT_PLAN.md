@@ -148,7 +148,11 @@ Tablolar (FE-12 / #25 kararları işlendi):
 
 - [ ] `Dockerfile` + `docker-compose.yml` (backend, PostgreSQL/pgvector, frontend)
 - [ ] Test kapsamı: auth, filtreler, WebSocket, yetkiler
-- [ ] Güvenlik: snapshot saklama süresi, audit log, loglarda kişisel veri yok, HTTPS, `pip-audit`
+- [x] Güvenlik: snapshot saklama süresi: `SNAPSHOT_RETENTION_DAYS` + `python -m app.scripts.cleanup_snapshots [--days N] [--dry-run]` (`snapshots.cleaned` audit kaydı)
+- [x] Güvenlik: `pip-audit -r requirements.txt` (`requirements-dev.txt`'te sabit sürüm); açık bulunmadı
+- [x] Güvenlik: audit log
+- [ ] Güvenlik: loglarda kişisel veri yok
+- [ ] Güvenlik: HTTPS
 - [ ] README ve Swagger açıklamaları
 - [ ] Uçtan uca demo provası
 

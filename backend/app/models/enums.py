@@ -60,6 +60,7 @@ class AuditAction(StrEnum):
     camera_deactivated = "camera.deactivated"
     zone_created = "zone.created"
     zone_deactivated = "zone.deactivated"
+    snapshots_cleaned = "snapshots.cleaned"
 
 
 class AuditTargetType(StrEnum):
