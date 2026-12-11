@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     media_dir: Path = Field(
         default=Path("media"), description="Olay görüntülerinin kök klasörü"
     )
+    snapshot_retention_days: int = Field(
+        default=30,
+        ge=0,
+        description="Olay görüntülerinin saklandığı gün sayısı; 0 = temizlik kapalı",
+    )
     duplicate_window_seconds: int = Field(
         default=30,
         ge=0,
