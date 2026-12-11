@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.agents import assistant
 from app.core.config import settings
+from app.core.logging import safe_exception_message
 from app.models import AgentLog, AnomalyEvent, EventAnalysis, User
 from app.schemas.agent import AnalysisResult, AssistantResponse
 
@@ -50,16 +51,24 @@ def run_with_deadline(db: Session, task: Callable[[Session], T]) -> T:
         raise
 
 
-def call_agent(db: Session, task: Callable[[Session], Any], schema: type[Schema]) -> Schema:
+def call_agent(
+    db: Session,
+    task: Callable[[Session], Any],
+    schema: type[Schema],
+    *,
+    sensitive: tuple[str, ...] = (),
+) -> Schema:
     """Ajan fonksiyonunu süre sınırıyla çağırır ve dönüşünü şemayla doğrular.
 
     `AssistantUnavailable` ya da biçime uymayan dönüş 503, süre aşımı 504. Doğrulama
     hatasında loga yalnızca alan ve hata türü yazılır, model çıktısı yazılmaz.
+    `AssistantUnavailable` metni bir anahtar ya da `sensitive` içindeki bir değer (soru metni)
+    içeriyorsa loga yalnızca exception türü yazılır.
     """
     try:
         raw = run_with_deadline(db, task)
     except assistant.AssistantUnavailable as exc:
-        log.warning("Asistan kullanılamıyor: %s", exc)
+        log.warning("Asistan kullanılamıyor: %s", safe_exception_message(exc, *sensitive))
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Asistan şu anda kullanılamıyor")
     except TimeoutError:
         log.warning("Asistan %s saniyede yanıt vermedi", settings.assistant_timeout_seconds)
@@ -79,6 +88,7 @@ def ask_assistant(db: Session, user: User, query: str) -> AssistantResponse:
         db,
         lambda worker_db: assistant.answer_query(worker_db, worker_db.get(User, user_id), query),
         AssistantResponse,
+        sensitive=(query,),
     )
     db.add(AgentLog(user_id=user_id, query=query, response=response.answer))
     db.commit()
