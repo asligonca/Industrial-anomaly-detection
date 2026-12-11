@@ -1,31 +1,126 @@
 # Backend
 
+Endüstriyel güvenlik sisteminin API'si (FastAPI + SQLAlchemy + SQLite). Kullanıcı girişini, kamera/bölge/olay
+kayıtlarını, olay durum geçmişini ve denetim kaydını yönetir.
+
+- **Dedektör** (`detector/`): baretsiz durumları tespit edip olayı `POST /api/internal/events` ile buraya gönderir.
+  Backend olayı kaydeder, görüntüsünü saklar ve panele iletir. Kamera akışını da dedektörden alıp panele aktarır.
+- **Frontend** (`frontend/`): REST uçlarını (`/api`) ve canlı alarm WebSocket'ini (`/ws/alarms`) kullanır.
+- **Gemini**: Olay analizi ve asistan soruları için backend'den çağrılır. Anahtar yalnızca backend `.env`'inde durur.
+
+## Gereksinimler
+- Windows, PowerShell
+- Python 3.13
+- Veritabanı SQLite'tır, ayrı kurulum gerekmez
+
 ## Kurulum
+Tüm komutlar `backend` klasöründe çalıştırılır.
+
+1. Sanal ortam ve paketler:
 ```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env
 ```
 
-`.env` içindeki `JWT_SECRET_KEY` zorunludur (en az 32 karakter); yoksa uygulama ve Alembic açılmaz.
-Rastgele bir anahtar üretip `.env`'e yazın:
+2. Ayar dosyası:
+```powershell
+copy .env.example .env
+```
+`.env` dosyasını açıp anahtarları doldurun. Rastgele anahtar üretmek için:
 ```powershell
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
+- `JWT_SECRET_KEY` **zorunludur** (en az 32 karakter). Yukarıdaki komutun çıktısını yazın; yoksa uygulama ve Alembic açılmaz.
+- `INTERNAL_API_KEY` dedektör olay gönderecekse gerekir (isteğe bağlı, aynı komut yeterli). Boşsa `/api/internal/*` uçları 503 döner.
+- `GEMINI_API_KEY` asistan ve olay analizi için gerekir (isteğe bağlı). Boşsa bu özellikler kapalıdır.
+- Diğerlerini değiştirmeniz gerekmez, bkz. [Ayarlar](#ayarlar).
 
-Tabloları oluşturun, sonra ilk admin kullanıcısını ekleyin (parola iki kez sorulur, en az 8 karakter):
+3. Tabloları oluşturun:
 ```powershell
 alembic upgrade head
+```
+
+4. İlk admin kullanıcısını ekleyin (parola iki kez sorulur, en az 8 karakter):
+```powershell
 python -m app.scripts.create_admin --username admin
 ```
 
-Geliştirme verisi (3 kamera, bölgeler, 50 olay; demo girişleri `admin / admin1234`, `operator / operator1234`).
-Tekrar çalıştırılınca veriyi çoğaltmaz, var olan kullanıcıların parolasına dokunmaz:
+5. İsteğe bağlı geliştirme verisi: 3 kamera, bölgeler, 50 olay ve demo kullanıcılar
+(`admin / admin1234`, `operator / operator1234`). Tekrar çalıştırılınca veriyi çoğaltmaz,
+var olan kullanıcıların parolasına dokunmaz. Demo parolaları yalnızca geliştirme içindir.
 ```powershell
 python -m app.scripts.seed
 ```
+
+6. Sunucuyu başlatın:
+```powershell
+uvicorn app.main:app --reload
+```
+API dokümantasyonu: http://127.0.0.1:8000/docs, sağlık kontrolü: http://127.0.0.1:8000/health
+
+## Ayarlar
+Ayarlar `.env` dosyasından okunur (`.env.example` şablondur). Zorunlu olan tek ayar `JWT_SECRET_KEY`'dir.
+
+| Değişken | Varsayılan | Ne zaman gerekir |
+|---|---|---|
+| `JWT_SECRET_KEY` | yok | **Zorunlu.** En az 32 karakter. |
+| `APP_NAME` | `Akıllı Güvenlik API` | İsteğe bağlı. Swagger başlığı. |
+| `DATABASE_URL` | `sqlite:///./app.db` | İsteğe bağlı. Göreli yol komutun çalıştığı klasöre göre çözülür (`backend`). |
+| `JWT_ALGORITHM` | `HS256` | İsteğe bağlı. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | İsteğe bağlı. Giriş token'ının ömrü. |
+| `CORS_ORIGINS` | `["http://localhost:5173"]` | Frontend başka adresten açılıyorsa. JSON listesi olarak yazılır. |
+| `INTERNAL_API_KEY` | boş | Dedektör olay gönderecekse. Boşsa `/api/internal/*` 503 döner. |
+| `MEDIA_DIR` | `media` | İsteğe bağlı. Olay görüntüleri `<MEDIA_DIR>/snapshots/` altına yazılır. |
+| `SNAPSHOT_RETENTION_DAYS` | `30` | İsteğe bağlı. Görüntü saklama süresi (gün), `0` = temizlik kapalı. |
+| `DUPLICATE_WINDOW_SECONDS` | `30` | İsteğe bağlı. Aynı kamera + track + türde bu sürede yeni olay açılmaz, `0` = kapalı. |
+| `DETECTOR_STREAM_URL` | `http://127.0.0.1:8001` (`.env.example`'da) | Canlı kamera akışı için. Boşsa akış 503 döner. |
+| `DETECTOR_STREAM_KEY` | boş | Dedektörün `stream.api_key` değeri. Dedektörde anahtar yoksa boş kalır. |
+| `GEMINI_API_KEY` | boş | Asistan ve olay analizi için. Boşsa ikisi de 503 döner. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | İsteğe bağlı. Asistan ve analizin kullandığı model. |
+| `ASSISTANT_TIMEOUT_SECONDS` | `20` | İsteğe bağlı. Asistan sorusu ya da analiz bu sürede bitmezse 504. |
+| `ASSISTANT_RATE_LIMIT_PER_MINUTE` | `10` | İsteğe bağlı. Kullanıcı başına dakikadaki soru sayısı, aşılırsa 429. |
+
+Not: `DETECTOR_STREAM_URL` kodda varsayılan olarak boştur, `.env.example` ise `http://127.0.0.1:8001` ile gelir.
+`.env.example`'ı kopyalarsanız dolu olur.
+
+## Dedektör ve ön yüzle birlikte çalıştırma
+Sıra: backend, dedektör, frontend. Anahtarların eşleşmesi gerekir:
+
+| Backend `.env` | Karşılığı |
+|---|---|
+| `INTERNAL_API_KEY` | Dedektör `sink.api_key` (dedektör bunu `BARET_API_KEY` ortam değişkeninden okur) |
+| `DETECTOR_STREAM_KEY` | Dedektör `stream.api_key` (`BARET_STREAM_KEY`) |
+| `DETECTOR_STREAM_URL` | Dedektör `stream.host` ve `stream.port` (varsayılan `127.0.0.1:8001`) |
+| `CORS_ORIGINS` | Frontend'in açıldığı adres (varsayılan `http://localhost:5173`) |
+
+- Dedektör `sink.type: http` ve `sink.url: http://127.0.0.1:8000/api/internal/events` olmalıdır.
+  Backend `uvicorn` ile 8000 portunda çalışır. Dedektörün `config.example.yaml` dosyasında 8080 yazar; backend 8000'de çalıştığı için bunu değiştirin.
+- Dedektör akışı için `stream.enabled: true` yapın. Anahtar kullanmayacaksanız iki tarafta da boş bırakın.
+- Frontend'i gerçek backend'e bağlamak için `frontend/.env` içinde `VITE_USE_MOCK=false` ve
+  `VITE_API_URL=http://localhost:8000/api` olmalıdır.
+- Backend'in dedektör adresinde **`127.0.0.1`** kullanın, `localhost` değil: Windows `localhost`'u önce IPv6 (`::1`) ile dener ve
+  her bağlantı yaklaşık 2 sn gecikir (ölçüm: 2065 ms → 8 ms).
+- Dedektör kurulumu için `detector/README.md`'ye bakın.
+
+## Uçlar
+Hepsi `/api` önekiyle başlar (WebSocket hariç). Parametreler, örnekler ve yanıtlar için **/docs**.
+
+| Grup | Uçlar |
+|---|---|
+| Giriş | `POST /api/auth/login` (form-encoded) |
+| Olaylar | `GET /api/events`, `/events/stats`, `/events/{id}`, `/events/{id}/snapshot`, `/events/{id}/analysis`, `PATCH /events/{id}/status` |
+| Kameralar | `GET/POST /api/cameras`, `PATCH /cameras/{id}`, `GET /cameras/{id}/stream` |
+| Bölgeler | `GET/POST /api/zones`, `DELETE /zones/{id}` |
+| Kullanıcılar, denetim | `GET/POST /api/users`, `GET /api/audit-logs` (yalnızca admin) |
+| Asistan | `POST /api/assistant/query`, `GET /api/agents/status` |
+| Dedektör | `POST /api/internal/events`, `GET /api/internal/cameras` (`X-API-Key` ile) |
+| Canlı alarm | `WS /ws/alarms?token=<JWT>` (`/api` öneksiz) |
+| Sağlık | `GET /health` |
+
+Korumalı uçları Swagger'da denemek için sağ üstteki **Authorize** düğmesine kullanıcı adı ve parolayı girin.
+Liste uçları giriş yapmış herkese, yazma uçları ve kullanıcı listesi yalnızca admin'e açıktır.
 
 ## Veritabanı (Alembic)
 Şema yalnızca migration ile değişir; tablolar `alembic upgrade head` ile oluşur.
@@ -39,26 +134,23 @@ alembic upgrade head
 Model değiştirdikten sonra yeni migration:
 ```powershell
 alembic revision --autogenerate -m "kısa açıklama"
-# alembic/versions/ altındaki dosyayı gözden geçir, sonra:
 alembic upgrade head
 ```
-
-Hangi migration'da olduğunu görmek için: `alembic current`
-
-## Çalıştırma
-```powershell
-uvicorn app.main:app --reload
-```
-API dokümantasyonu: http://127.0.0.1:8000/docs
-
-Korumalı uçları Swagger'da denemek için sağ üstteki **Authorize** düğmesine kullanıcı adı ve parolayı girin.
-Liste uçları giriş yapmış herkese, yazma uçları ve kullanıcı listesi yalnızca admin'e açıktır.
+İkinci komuttan önce `alembic/versions/` altındaki yeni dosyayı gözden geçirin.
+Hangi migration'da olduğunuzu görmek için: `alembic current`
 
 ## Testler
-Test paketleri çalışma ortamı için gerekmez; ayrı dosyadadır:
+Test paketleri çalışma ortamı için gerekmez; ayrı dosyadadır. Testler **`backend` klasöründe** çalıştırılmalıdır:
 ```powershell
 pip install -r requirements-dev.txt
 pytest
+```
+Proje kökünden `pytest` çalıştırırsanız `detector/` testleri de toplanır .
+
+## Bağımlılık güvenlik kontrolü
+`pip-audit` geliştirme bağımlılıklarındadır (`pip install -r requirements-dev.txt`). Çalışma ortamı bağımlılıklarını taramak için:
+```powershell
+pip-audit -r requirements.txt
 ```
 
 ## Olay görüntüsü temizliği
@@ -79,8 +171,20 @@ schtasks /Create /TN "Snapshot Temizligi" /SC DAILY /ST 03:00 /TR "cmd /c cd /d 
 ```
 Görev, `backend` klasöründe (`.env` ve `MEDIA_DIR` göreli yolu için) çalışmalıdır.
 
-## Bağımlılık güvenlik kontrolü
-`pip-audit` geliştirme bağımlılıklarındadır (`pip install -r requirements-dev.txt`). Çalışma ortamı bağımlılıklarını taramak için:
-```powershell
-pip-audit -r requirements.txt
-```
+## Sık karşılaşılan sorunlar
+
+**`JWT_SECRET_KEY` hatası (uygulama ya da `alembic` açılmıyor).** `.env` yok ya da `JWT_SECRET_KEY` boş/32 karakterden kısa.
+`copy .env.example .env` yapın ve anahtar üretip yazın (bkz. [Kurulum](#kurulum)).
+
+**Terminal yanlış klasörde.** Komutlar `backend` içinde çalışmalıdır. Yanlış klasörde `.env` bulunamaz (aynı `JWT_SECRET_KEY` hatası),
+`app.db` ve `media` yanlış yerde oluşur, `alembic` ve `python -m app.scripts...` modülü bulamaz.
+Kökte `pytest` çalıştırmak `detector/` testlerini de toplar. Her zaman `cd backend` ve `.venv\Scripts\activate` ile başlayın.
+
+**Dedektöre bağlanırken her istek ~2 sn gecikiyor.** `DETECTOR_STREAM_URL` içinde `localhost` kullanmışsınız; `127.0.0.1` yazın.
+
+**Hata kodları**
+- **401:** Token yok, süresi dolmuş ya da geçersiz; kullanıcı adı/parola yanlış; internal uçlarda `X-API-Key` yok ya da yanlış. Yeniden giriş yapın.
+- **403:** Giriş yaptınız ama yetkiniz yok (örneğin operatörün yazma uçlarını ya da kullanıcı listesini çağırması). Admin ile giriş yapın.
+- **503:** Gerekli ayar ya da dış servis yok:
+  `INTERNAL_API_KEY` boş (internal uçlar), `DETECTOR_STREAM_URL` boş ya da dedektöre ulaşılamıyor (kamera akışı),
+  `GEMINI_API_KEY` boş ya da Gemini yanıt veremiyor (asistan ve analiz).

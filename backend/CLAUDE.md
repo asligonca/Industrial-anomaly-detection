@@ -15,6 +15,7 @@ Frontend ile API sözleşmesi: GitHub issue #25 (FE-12).
 ## Kurallar
 - Sadece `backend/` altındaki dosyaları değiştir. `frontend/`, `ml/`, kök dosyalara dokunma.
 - Asla commit, push veya branch işlemi yapma. Git'i kullanıcı GitHub Desktop'tan yönetir.
+- PR açıklamalarına ve commit mesajlarına 'Generated with Claude Code' / 'Co-Authored-By' satırı ekleme.
 - `.env` dosyasını okuma veya değiştirme; yeni ayar gerekiyorsa `.env.example`'a ekle.
 - Yeni paket gerekiyorsa önce sor; onaylanırsa sürümüyle `requirements.txt`'e ekle.
 - `drop_all` veya veri silen komut çalıştırma. Şema değişikliği yalnızca Alembic migration ile.
