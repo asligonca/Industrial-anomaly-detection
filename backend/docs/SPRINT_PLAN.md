@@ -128,7 +128,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); dosya yolu `MEDIA_DIR` dışına çıkamaz; uvicorn erişim logunda `token` parametresi maskelenir
 - [ ] (İleride) görüntü/akış için ana JWT yerine kısa ömürlü token: `POST /api/cameras/{id}/stream-token`
 - [x] Dedektör `bbox`'ı 0–1 normalize `[x1, y1, x2, y2]` ve `model_version` ile gönderir
-- [ ] Dedektör ayrı süreçte
+- [x] Dedektör ayrı süreçte
 
 ## Sprint 4 — Ajan araçları ve mevzuat RAG (21 Aralık – 3 Ocak)
 
@@ -147,13 +147,13 @@ Tablolar (FE-12 / #25 kararları işlendi):
 ## Sprint 5 — Docker, test, güvenlik, README (4–17 Ocak)
 
 - [ ] `Dockerfile` + `docker-compose.yml` (backend, PostgreSQL/pgvector, frontend)
-- [ ] Test kapsamı: auth, filtreler, WebSocket, yetkiler
+- [x] Test kapsamı: auth, filtreler, WebSocket, yetkiler
 - [x] Güvenlik: snapshot saklama süresi: `SNAPSHOT_RETENTION_DAYS` + `python -m app.scripts.cleanup_snapshots [--days N] [--dry-run]` (`snapshots.cleaned` audit kaydı)
 - [x] Güvenlik: `pip-audit -r requirements.txt` (`requirements-dev.txt`'te sabit sürüm); açık bulunmadı
 - [x] Güvenlik: audit log
-- [ ] Güvenlik: loglarda kişisel veri yok
+- [x] Güvenlik: loglarda kişisel veri yok: parola, token, `X-API-Key`, Gemini anahtarı, `stream_url` parolası, soru ve model yanıtı loga yazılmaz; asistan hata metni anahtar ya da soru içeriyorsa yalnızca türü yazılır, DB hatalarında SQL parametreleri gizli (`hide_parameters`); `tests/test_log_privacy.py`
 - [ ] Güvenlik: HTTPS
-- [ ] README ve Swagger açıklamaları
+- [x] README ve Swagger açıklamaları
 - [ ] Uçtan uca demo provası
 
 ## API sözleşmesi — genel kurallar (#25)
