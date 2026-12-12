@@ -135,10 +135,10 @@ Tablolar (FE-12 / #25 kararları işlendi):
 **Hedef:** "Son 1 saatte A bölgesinde kaç ihlal oldu?" sorusuna doğru yanıt.
 
 - [x] Ajan araçları (`app/agents/tools.py`): `get_events`, `get_event_summary`, `get_camera_status`, `acknowledge_alarm` (yalnızca `new` olaya öneri; onaylanınca → `reviewing`); `TOOLS` kayıt defteri + `run_tool`
-- [ ] Emre ile Gemini function calling bağlantısı (declaration'lar `TOOLS` şemalarından): `app/agents/assistant.py` içindeki `answer_query` ve `analyze_event` (şimdilik `AssistantUnavailable` fırlatan yer tutucu; sözleşme docstring'de)
+- [x] Emre ile Gemini function calling bağlantısı (declaration'lar `TOOLS` şemalarından): `app/agents/assistant.py` içindeki `answer_query` ve `analyze_event` (şimdilik `AssistantUnavailable` fırlatan yer tutucu; sözleşme docstring'de)
 - [x] `POST /api/assistant/query` `{query}` (1–500 karakter) → `{answer, actions}`; `actions` sadece öneri, uygulama ön yüz onayıyla `PATCH /api/events/{id}/status` üzerinden; giriş yapmış herkes; başarılı yanıtlar `agent_logs`'a
 - [x] Ayarlar: `GEMINI_API_KEY`, `GEMINI_MODEL`, `ASSISTANT_TIMEOUT_SECONDS` (20), `ASSISTANT_RATE_LIMIT_PER_MINUTE` (10)
-- [ ] Gemini anahtarı sadece backend `.env`'de (ayar hazır); LLM'e görüntü değil metaveri (Gemini bağlantısıyla)
+- [x] Gemini anahtarı sadece backend `.env`'de (ayar hazır); LLM'e görüntü değil metaveri (Gemini bağlantısıyla)
 - [x] Timeout + hız sınırı: kullanılamıyor 503, süre aşımı 504, dakikalık sınır 429 + `Retry-After` (kullanıcı başına, bellek içi, tek süreç)
 - [ ] PostgreSQL + pgvector; `regulation_chunks` ve `search_regulations(query)`
 - [x] Olay analizi `GET /api/events/{id}/analysis` → `{event_id, steps: [{agent, at, text}], total_ms}`; ayrı `event_analyses` tablosu, ilk istekte üretilip saklanır; olay yoksa 404, üretilemezse 503 / 504 (kayıt açılmaz)

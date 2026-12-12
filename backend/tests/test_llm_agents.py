@@ -4,10 +4,14 @@ Gerçek model çağrısı yapılmaz. Gemini'nin dönüşleri `SimpleNamespace` i
 """
 
 import json
+import logging
+import sys
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
+import httpx2
 import pytest
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -55,7 +59,10 @@ def event(db_session) -> AnomalyEvent:
 
 
 def text_reply(text):
-    return SimpleNamespace(function_calls=None, text=text, candidates=None)
+    content = types.Content(role="model", parts=[types.Part(text=text)])
+    return SimpleNamespace(
+        function_calls=None, text=text, candidates=[SimpleNamespace(content=content)]
+    )
 
 
 def call_reply(name, args):
@@ -384,6 +391,212 @@ def test_groq_tool_schemas_are_flat():
     assert tools["get_event_summary"]["required"] == ["event_id"]
 
 
+# ---------- beklenmeyen yanıtlar ve SDK hataları ----------
+
+SECRET_DETAIL = "gizli-ayrinti"
+
+
+class BrokenReply:
+    """Herhangi bir alanı okunduğunda beklenmeyen hata veren Gemini yanıtı."""
+
+    def __getattr__(self, name):
+        raise ValueError(SECRET_DETAIL)
+
+
+def no_candidates():
+    return SimpleNamespace(function_calls=None, text=None, candidates=[])
+
+
+def empty_content():
+    return SimpleNamespace(function_calls=None, text=None, candidates=[SimpleNamespace(content=None)])
+
+
+def call_without_candidate():
+    call = SimpleNamespace(name="get_camera_status", args={})
+    return SimpleNamespace(function_calls=[call], text=None, candidates=[])
+
+
+BAD_GEMINI_REPLIES = [no_candidates, empty_content, call_without_candidate, BrokenReply]
+
+BAD_GROQ_BODIES = [
+    {"choices": [{"message": "metin"}]},
+    {"choices": [{"message": {"content": 5}}]},
+    {"choices": [{"message": {"tool_calls": [1]}}]},
+    {"choices": []},
+    [],
+]
+
+
+def use_groq_key(monkeypatch):
+    monkeypatch.setattr(settings, "groq_api_key", "test-groq")
+    monkeypatch.setattr(settings, "groq_model", "groq-model")
+
+
+@pytest.mark.parametrize("reply", BAD_GEMINI_REPLIES)
+def test_bad_gemini_reply_falls_back_to_groq(db_session, operator_user, monkeypatch, reply):
+    use_groq_key(monkeypatch)
+    use_gemini(monkeypatch, FakeGemini(reply()))
+    seen = use_groq(monkeypatch, lambda n, body: groq_reply("Groq cevabı."))
+
+    result = assistant.answer_query(db_session, operator_user, "x")
+
+    assert result["answer"] == "Groq cevabı."
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("reply", BAD_GEMINI_REPLIES)
+def test_bad_gemini_reply_alone_is_unavailable(db_session, operator_user, monkeypatch, reply):
+    use_gemini(monkeypatch, FakeGemini(reply()))
+
+    with pytest.raises(AssistantUnavailable):
+        assistant.answer_query(db_session, operator_user, "x")
+
+
+def test_unexpected_error_logs_only_type(db_session, operator_user, monkeypatch, caplog):
+    use_gemini(monkeypatch, FakeGemini(BrokenReply()))
+
+    with caplog.at_level(logging.INFO), pytest.raises(AssistantUnavailable) as info:
+        assistant.answer_query(db_session, operator_user, "x")
+
+    assert "ValueError" in caplog.text
+    assert SECRET_DETAIL not in caplog.text
+    assert SECRET_DETAIL not in str(info.value)
+
+
+@pytest.mark.parametrize("body", BAD_GROQ_BODIES)
+def test_unexpected_groq_json_falls_back_to_next(db_session, operator_user, monkeypatch, body):
+    use_groq_key(monkeypatch)
+    monkeypatch.setattr(settings, "gemini_fallback_models", "yedek-gemini")
+    fake = use_gemini(monkeypatch, FakeGemini(api_error(503), text_reply("Yedek Gemini.")))
+    seen = use_groq(monkeypatch, lambda n, body_=body: httpx.Response(200, json=body_))
+
+    result = assistant.answer_query(db_session, operator_user, "x")
+
+    assert result["answer"] == "Yedek Gemini."
+    assert len(seen) == 1
+    assert [c.model for c in fake.calls] == ["ana-model", "yedek-gemini"]
+
+
+@pytest.mark.parametrize("body", BAD_GROQ_BODIES)
+def test_unexpected_groq_json_alone_is_unavailable(db_session, operator_user, monkeypatch, body):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    use_groq_key(monkeypatch)
+    use_groq(monkeypatch, lambda n, body_=body: httpx.Response(200, json=body_))
+
+    with pytest.raises(AssistantUnavailable):
+        assistant.answer_query(db_session, operator_user, "x")
+
+
+def test_all_providers_broken_endpoint_503(client, monkeypatch):
+    use_groq_key(monkeypatch)
+    use_gemini(monkeypatch, FakeGemini(no_candidates()))
+    use_groq(monkeypatch, lambda n, body: httpx.Response(200, json={"choices": []}))
+
+    response = client.post("/api/assistant/query", json={"query": "selam"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Asistan şu anda kullanılamıyor"}
+
+
+def test_sdk_timeout_falls_back_to_groq(db_session, operator_user, monkeypatch):
+    use_groq_key(monkeypatch)
+    use_gemini(monkeypatch, FakeGemini(httpx2.ReadTimeout("yavaş")))
+    seen = use_groq(monkeypatch, lambda n, body: groq_reply("Groq cevabı."))
+
+    result = assistant.answer_query(db_session, operator_user, "x")
+
+    assert result["answer"] == "Groq cevabı."
+    assert len(seen) == 1
+
+
+def test_sdk_timeout_alone_is_timeout_error(db_session, operator_user, monkeypatch):
+    use_gemini(monkeypatch, FakeGemini(httpx2.ReadTimeout("yavaş")))
+
+    with pytest.raises(TimeoutError):
+        assistant.answer_query(db_session, operator_user, "x")
+
+
+def test_sdk_timeout_endpoint_504(client, monkeypatch):
+    use_gemini(monkeypatch, FakeGemini(httpx2.ConnectTimeout("yavaş")))
+
+    response = client.post("/api/assistant/query", json={"query": "selam"})
+
+    assert response.status_code == 504
+
+
+def test_sdk_connection_error_is_unavailable(db_session, operator_user, monkeypatch):
+    use_gemini(monkeypatch, FakeGemini(httpx2.ConnectError("yok")))
+
+    with pytest.raises(AssistantUnavailable):
+        assistant.answer_query(db_session, operator_user, "x")
+
+
+# ---------- kalan süre ve sağlayıcı modülleri ----------
+
+
+def test_no_attempt_starts_with_little_time_left(db_session, operator_user, monkeypatch):
+    fake = use_gemini(monkeypatch, FakeGemini(text_reply("Geç kalındı.")))
+    monkeypatch.setattr(llm, "new_deadline", lambda: llm.Deadline(llm.MIN_REQUEST_SECONDS - 1))
+
+    with pytest.raises(TimeoutError):
+        assistant.answer_query(db_session, operator_user, "x")
+
+    assert fake.calls == []
+
+
+def test_next_provider_skipped_when_time_runs_low(db_session, operator_user, monkeypatch):
+    use_groq_key(monkeypatch)
+    deadline = llm.Deadline(20)
+    monkeypatch.setattr(llm, "new_deadline", lambda: deadline)
+
+    class SlowFailingGemini(FakeGemini):
+        def generate_content(self, *, model, contents, config):
+            deadline.end = time.monotonic() + llm.MIN_REQUEST_SECONDS - 1
+            return super().generate_content(model=model, contents=contents, config=config)
+
+    use_gemini(monkeypatch, SlowFailingGemini(api_error(503)))
+    seen = use_groq(monkeypatch, lambda n, body: groq_reply("Geç kalındı."))
+
+    with pytest.raises(TimeoutError):
+        assistant.answer_query(db_session, operator_user, "x")
+
+    assert seen == []
+
+
+def test_no_provider_check_comes_before_imports(db_session, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    imported = []
+    monkeypatch.setattr(llm, "import_module", imported.append)
+
+    with pytest.raises(llm.LLMError, match="yapılandırılmamış"):
+        llm.ask(db_session, "sistem", "x", llm.Deadline(20))
+
+    assert imported == []
+
+
+def test_missing_provider_module_is_unavailable(db_session, operator_user, monkeypatch):
+    monkeypatch.setitem(sys.modules, "app.agents.gemini", None)
+
+    with pytest.raises(AssistantUnavailable):
+        assistant.answer_query(db_session, operator_user, "x")
+
+
+def test_missing_provider_module_falls_back_to_groq(db_session, operator_user, monkeypatch):
+    use_groq_key(monkeypatch)
+    monkeypatch.setitem(sys.modules, "app.agents.gemini", None)
+    use_groq(monkeypatch, lambda n, body: groq_reply("Groq cevabı."))
+
+    assert assistant.answer_query(db_session, operator_user, "x")["answer"] == "Groq cevabı."
+
+
+def test_missing_provider_module_endpoint_503(client, monkeypatch):
+    monkeypatch.setitem(sys.modules, "app.agents.gemini", None)
+
+    response = client.post("/api/assistant/query", json={"query": "selam"})
+
+    assert response.status_code == 503
+
+
 # ---------- analyze_event ----------
 
 
@@ -603,6 +816,39 @@ def test_cooldown_can_be_disabled(db_session, operator_user, monkeypatch):
     assistant.answer_query(db_session, operator_user, "iki")
 
     assert len(fake.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Baret takmamak hangi yönetmeliğe aykırı?",
+        "Bu yönetmeliği özetle",
+        "Yelek zorunlu mu?",
+        "İSG kurallarına göre ne yapmalıyım?",
+        "ISG kuralları neler",
+        "isg uzmanı ne yapar",
+        "6331 sayılı kanunun 4. maddesi",
+        "İş sağlığı açısından ne gerekir?",
+        "Koruyucu donanım kullanmayana ne olur?",
+        "Bu yasaya göre ne yapmalıyım?",
+    ],
+)
+def test_is_question_true(query):
+    assert regulation.is_question(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Son 24 saatte kaç olay oldu?",
+        "Kamera durumları ne?",
+        "Kaç baret ihlali var?",
+        "Yasaklı bölgede kaç olay var?",
+        "Yasak bölgeye kim girdi?",
+    ],
+)
+def test_is_question_false(query):
+    assert not regulation.is_question(query)
 
 
 def test_mevzuat_sorusunda_prompta_mevzuat_girer(monkeypatch):

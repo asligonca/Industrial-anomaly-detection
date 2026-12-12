@@ -74,7 +74,7 @@ def _post(payload: dict[str, Any], deadline: Deadline) -> dict[str, Any]:
         log.warning("Groq zaman aşımı: model=%s", payload["model"])
         raise LLMTimeout("Groq zaman aşımı") from exc
     except httpx.HTTPError as exc:
-        log.warning("Groq bağlantı hatası: %s", type(exc).__name__)
+        log.warning("Groq bağlantı hatası: model=%s %s", payload["model"], type(exc).__name__)
         raise LLMError("Groq bağlantı hatası") from exc
     if response.status_code >= 400:
         # Hata gövdesi loglanmaz; yalnızca model adı ve durum kodu
@@ -112,6 +112,29 @@ def run(
     deadline: Deadline,
     *,
     tools: bool = True,
+) -> ChatResult:
+    """Tek bir modelle konuşmayı baştan sona çalıştırır.
+
+    Beklenmeyen hatalar (ör. beklenmedik biçimde JSON) `LLMError`'a çevrilir; böylece sıradaki
+    sağlayıcı denenir. Loga yalnızca hata türü yazılır, metni yazılmaz.
+    """
+    try:
+        return _converse(db, model, system, query, deadline, tools=tools)
+    except LLMError:
+        raise
+    except Exception as exc:
+        log.warning("Groq yanıtı işlenemedi: model=%s tür=%s", model, type(exc).__name__)
+        raise LLMError(f"Groq yanıtı işlenemedi ({type(exc).__name__})") from exc
+
+
+def _converse(
+    db: Session,
+    model: str,
+    system: str,
+    query: str,
+    deadline: Deadline,
+    *,
+    tools: bool,
 ) -> ChatResult:
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": system},

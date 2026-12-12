@@ -180,8 +180,9 @@ def test_failed_status_commit_sends_nothing(client, anon_client, camera, admin_t
     with client.websocket_connect(ws_url(admin_token)) as ws:
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(db_session, "commit", failing_commit)
-            with pytest.raises(OperationalError):
-                client.patch(url, json={"status": "confirmed"})
+            response = client.patch(url, json={"status": "confirmed"})
+            assert response.status_code == 500
+            assert "disk dolu" not in response.text
         db_session.rollback()
         client.patch(url, json={"status": "reviewing"})
         message = ws.receive_json()

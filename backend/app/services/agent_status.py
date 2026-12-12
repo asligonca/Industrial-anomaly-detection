@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.agents import llm
 from app.core.config import settings
 from app.models import AnomalyEvent, EventAnalysis, Zone
 from app.schemas.agent import (
@@ -153,15 +154,27 @@ def _last_decision(db: Session) -> LastDecision | None:
     return LastDecision(event_id=latest.event_id, at=latest.created_at, total_ms=latest.total_ms)
 
 
+def _coordinator_model() -> str | None:
+    """Yapılandırılmış sağlayıcıların modeli; Groq yalnızca yedekse parantez içinde.
+
+    Örnekler: `gemini-3.5-flash (yedek: groq/openai/gpt-oss-120b)`, yalnızca Groq varsa
+    `groq/openai/gpt-oss-120b`, hiçbiri yoksa `None`.
+    """
+    gemini = settings.gemini_model if settings.gemini_api_key else None
+    groq = f"groq/{settings.groq_model}" if settings.groq_api_key else None
+    if gemini and groq:
+        return f"{gemini} (yedek: {groq})"
+    return gemini or groq
+
+
 def build_agents_status(db: Session) -> AgentsStatus:
     """Üç ajanın durumunu hat sırasıyla üretir.
 
-    Mevzuat ve Koordinatör Gemini kullanır: `GEMINI_API_KEY` boşsa `down`. Anahtarın
-    geçerliliği sınanmaz. `busy` henüz üretilmez. Kural sayısı mevzuat tablosu gelene
-    kadar bilinmiyor.
+    Mevzuat ve Koordinatör model sağlayıcısı kullanır: ne `GEMINI_API_KEY` ne `GROQ_API_KEY`
+    varsa `down`. Anahtarın geçerliliği sınanmaz. `busy` henüz üretilmez. Kural sayısı mevzuat
+    tablosu gelene kadar bilinmiyor.
     """
-    has_key = bool(settings.gemini_api_key.strip())
-    llm_state: AgentState = "idle" if has_key else "down"
+    llm_state: AgentState = "idle" if llm.configured() else "down"
     zones = db.scalar(select(func.count()).select_from(Zone).where(Zone.is_active))
     return AgentsStatus(
         agents=[
@@ -171,7 +184,7 @@ def build_agents_status(db: Session) -> AgentsStatus:
             ),
             CoordinatorAgent(
                 state=llm_state,
-                model=settings.gemini_model if has_key else None,
+                model=_coordinator_model(),
                 stats=CoordinatorStats(decisions_today=_decisions_today(db)),
             ),
         ],

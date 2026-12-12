@@ -34,7 +34,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 - `JWT_SECRET_KEY` **zorunludur** (en az 32 karakter). Yukarıdaki komutun çıktısını yazın; yoksa uygulama ve Alembic açılmaz.
 - `INTERNAL_API_KEY` dedektör olay gönderecekse gerekir (isteğe bağlı, aynı komut yeterli). Boşsa `/api/internal/*` uçları 503 döner.
-- `GEMINI_API_KEY` asistan ve olay analizi için gerekir (isteğe bağlı). Boşsa bu özellikler kapalıdır.
+- `GEMINI_API_KEY` ve/veya `GROQ_API_KEY` asistan ve olay analizi için gerekir (isteğe bağlı). İkisi de boşsa bu özellikler kapalıdır.
 - Diğerlerini değiştirmeniz gerekmez, bkz. [Ayarlar](#ayarlar).
 
 3. Tabloları oluşturun:
@@ -77,9 +77,16 @@ Ayarlar `.env` dosyasından okunur (`.env.example` şablondur). Zorunlu olan tek
 | `DUPLICATE_WINDOW_SECONDS` | `30` | İsteğe bağlı. Aynı kamera + track + türde bu sürede yeni olay açılmaz, `0` = kapalı. |
 | `DETECTOR_STREAM_URL` | `http://127.0.0.1:8001` (`.env.example`'da) | Canlı kamera akışı için. Boşsa akış 503 döner. |
 | `DETECTOR_STREAM_KEY` | boş | Dedektörün `stream.api_key` değeri. Dedektörde anahtar yoksa boş kalır. |
-| `GEMINI_API_KEY` | boş | Asistan ve olay analizi için. Boşsa ikisi de 503 döner. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | İsteğe bağlı. Asistan ve analizin kullandığı model. |
-| `ASSISTANT_TIMEOUT_SECONDS` | `20` | İsteğe bağlı. Asistan sorusu ya da analiz bu sürede bitmezse 504. |
+| `GEMINI_API_KEY` | boş | Asistan ve olay analizi için. `GROQ_API_KEY` de boşsa ikisi de 503 döner. |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | İsteğe bağlı. Asistan ve analizin kullandığı model. `gemini-3.8-flash` araçlı yanıtta ~28 sn sürüp 20 sn sınırını aşıyor. |
+| `GEMINI_FALLBACK_MODELS` | boş | İsteğe bağlı. Ana model yoğun ya da yanıtsızken Groq'tan sonra sırayla denenecek Gemini modelleri (virgülle). |
+| `GEMINI_THINKING_LEVEL` | `low` | İsteğe bağlı. `minimal`, `low`, `medium`, `high`; boş = modelin varsayılanı. Düşük seviye daha hızlıdır. |
+| `GROQ_API_KEY` | boş | İsteğe bağlı. Yedek sağlayıcı: doluysa ana Gemini modelinden sonra denenir. Yalnızca Groq doluysa tek sağlayıcı odur. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | İsteğe bağlı. Groq'ta kullanılan model. |
+| `ASSISTANT_REQUEST_TIMEOUT_SECONDS` | `10` | İsteğe bağlı. Tek bir model isteğinin üst süresi; toplam süre `ASSISTANT_TIMEOUT_SECONDS`'tır. |
+| `ASSISTANT_PROVIDER_COOLDOWN_SECONDS` | `60` | İsteğe bağlı. Hata veren model bu süre boyunca atlanır, `0` = kapalı. |
+| `ASSISTANT_MAX_TOOL_ROUNDS` | `5` | İsteğe bağlı. Bir soruda modelin en fazla kaç tur araç çağırabileceği. |
+| `ASSISTANT_TIMEOUT_SECONDS` | `20` | İsteğe bağlı. Asistan sorusu ya da analiz bu sürede bitmezse 504. Kalan süre 3 sn'nin altına inerse yeni model denenmez, yine 504. |
 | `ASSISTANT_RATE_LIMIT_PER_MINUTE` | `10` | İsteğe bağlı. Kullanıcı başına dakikadaki soru sayısı, aşılırsa 429. |
 
 Not: `DETECTOR_STREAM_URL` kodda varsayılan olarak boştur, `.env.example` ise `http://127.0.0.1:8001` ile gelir.
@@ -96,7 +103,7 @@ Sıra: backend, dedektör, frontend. Anahtarların eşleşmesi gerekir:
 | `CORS_ORIGINS` | Frontend'in açıldığı adres (varsayılan `http://localhost:5173`) |
 
 - Dedektör `sink.type: http` ve `sink.url: http://127.0.0.1:8000/api/internal/events` olmalıdır.
-  Backend `uvicorn` ile 8000 portunda çalışır. Dedektörün `config.example.yaml` dosyasında 8080 yazar; backend 8000'de çalıştığı için bunu değiştirin.
+  Backend `uvicorn` ile 8000 portunda çalışır.
 - Dedektör akışı için `stream.enabled: true` yapın. Anahtar kullanmayacaksanız iki tarafta da boş bırakın.
 - Frontend'i gerçek backend'e bağlamak için `frontend/.env` içinde `VITE_USE_MOCK=false` ve
   `VITE_API_URL=http://localhost:8000/api` olmalıdır.
@@ -187,4 +194,8 @@ Kökte `pytest` çalıştırmak `detector/` testlerini de toplar. Her zaman `cd 
 - **403:** Giriş yaptınız ama yetkiniz yok (örneğin operatörün yazma uçlarını ya da kullanıcı listesini çağırması). Admin ile giriş yapın.
 - **503:** Gerekli ayar ya da dış servis yok:
   `INTERNAL_API_KEY` boş (internal uçlar), `DETECTOR_STREAM_URL` boş ya da dedektöre ulaşılamıyor (kamera akışı),
-  `GEMINI_API_KEY` boş ya da Gemini yanıt veremiyor (asistan ve analiz).
+  `GEMINI_API_KEY` ve `GROQ_API_KEY` boş ya da denenen sağlayıcıların (Gemini, Groq) hiçbiri yanıt veremiyor (asistan ve analiz).
+  Ücretsiz katmanda Gemini yoğun saatlerde 503 verebilir; Groq'un dakikalık kotası birkaç soruda dolup 429 verebilir.
+  İkisi aynı anda olursa asistan 503 döner; bir dakika sonra yeniden deneyin.
+- **504:** Asistan sorusu ya da analiz `ASSISTANT_TIMEOUT_SECONDS` içinde bitmedi.
+- **500:** Beklenmeyen sunucu hatası. Yanıt yalnızca `{"detail": "Beklenmeyen sunucu hatası"}` döner (CORS başlığıyla, ön yüz hatayı gösterebilir); ayrıntı backend logundadır.

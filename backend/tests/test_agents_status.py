@@ -24,6 +24,8 @@ def isolated_settings(monkeypatch):
     """Geliştiricinin `.env`'i testleri etkilemesin: anahtar ve dedektör adresi boş."""
     monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "gemini_model", "gemini-test")
+    monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "groq_model", "groq-test")
     monkeypatch.setattr(settings, "detector_stream_url", "")
     monkeypatch.setattr(settings, "detector_stream_key", "")
 
@@ -108,6 +110,31 @@ def test_gemini_key_brings_llm_agents_up(client, monkeypatch):
     assert found["coordinator"]["model"] == "gemini-test"
     assert found["watcher"]["state"] == "down"
     assert "test-anahtari" not in response.text
+
+
+def test_groq_key_alone_brings_llm_agents_up(client, monkeypatch):
+    monkeypatch.setattr(settings, "groq_api_key", "groq-anahtari")
+
+    response = client.get(URL)
+
+    found = agents(response)
+    assert found["regulation"]["state"] == "idle"
+    assert found["coordinator"]["state"] == "idle"
+    assert found["coordinator"]["model"] == "groq/groq-test"
+    assert found["regulation"]["model"] is None
+    assert "groq-anahtari" not in response.text
+
+
+def test_coordinator_model_shows_groq_as_fallback(client, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "test-anahtari")
+    monkeypatch.setattr(settings, "groq_api_key", "groq-anahtari")
+
+    response = client.get(URL)
+
+    found = agents(response)
+    assert found["coordinator"]["state"] == "idle"
+    assert found["coordinator"]["model"] == "gemini-test (yedek: groq/groq-test)"
+    assert "test-anahtari" not in response.text and "groq-anahtari" not in response.text
 
 
 def test_watcher_reads_detector_health(client, monkeypatch):
