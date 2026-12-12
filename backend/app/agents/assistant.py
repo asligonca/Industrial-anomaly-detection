@@ -1,7 +1,8 @@
 """Gemini asistanı ve olay analizi: uçların çağırdığı iki fonksiyon.
 
-Şu an ikisi de `AssistantUnavailable` fırlatan yer tutucudur; içlerini Emre yazacak. İmzalar,
-dönüş biçimleri ve hata davranışı uçlarla (`app/services/assistant.py`) olan sözleşmedir.
+İmzalar, dönüş biçimleri ve hata davranışı uçlarla (`app/services/assistant.py`) olan
+sözleşmedir. Model çağrıları `app/agents/llm.py` üzerinden yapılır: ana Gemini modeli, Groq
+anahtarı varsa Groq, sonra yedek Gemini modelleri; hepsi tek süre bütçesini paylaşır.
 
 Ortak kurallar:
 
@@ -27,11 +28,28 @@ Ortak kurallar:
 - Dönüş değeri aşağıdaki biçime uymazsa uç 503 döner ve hiçbir şey kaydetmez.
 """
 
+import logging
+import re
+import time
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.agents import llm, regulation
+from app.agents.prompts import (
+    COORDINATOR_PROMPT,
+    NO_ANSWER_TEXT,
+    REGULATION_PROMPT,
+    SEVERITY_LABELS,
+    TYPE_LABELS,
+    assistant_prompt,
+    with_current_time,
+)
+from app.agents.tools import run_tool
 from app.models import AnomalyEvent, User
+
+log = logging.getLogger(__name__)
 
 
 class AssistantUnavailable(Exception):
@@ -57,7 +75,10 @@ def answer_query(db: Session, user: User, query: str) -> dict[str, Any]:
 
     Hata: modül açıklamasındaki `AssistantUnavailable` / `TimeoutError`.
     """
-    raise AssistantUnavailable("Asistan henüz uygulanmadı")
+    deadline = llm.new_deadline()
+    regulations = regulation.load_all() if regulation.is_question(query) else ""
+    result = _ask(db, assistant_prompt(regulations=regulations), query, deadline, tools=True)
+    return {"answer": result.text or NO_ANSWER_TEXT, "actions": result.actions}
 
 
 def analyze_event(db: Session, event: AnomalyEvent) -> dict[str, Any]:
@@ -87,4 +108,110 @@ def analyze_event(db: Session, event: AnomalyEvent) -> dict[str, Any]:
 
     Hata: modül açıklamasındaki `AssistantUnavailable` / `TimeoutError`; hiçbir şey kaydedilmez.
     """
-    raise AssistantUnavailable("Olay analizi henüz uygulanmadı")
+    if not llm.configured():
+        raise AssistantUnavailable("Model anahtarı tanımlı değil")
+    started = time.monotonic()
+    deadline = llm.new_deadline()
+    summary = run_tool(db, "get_event_summary", {"event_id": event.id})
+    if "error" in summary:
+        raise AssistantUnavailable("Olay özeti alınamadı")
+
+    watcher = _step("watcher", watcher_text(summary))
+    laws = regulation.load(summary["type"])
+    regulation_step = _step(
+        "regulation",
+        _ask(
+            db,
+            with_current_time(REGULATION_PROMPT),
+            regulation_query(summary, laws),
+            deadline,
+            tools=False,
+        ).text,
+    )
+    coordinator = _step(
+        "coordinator",
+        _ask(
+            db,
+            with_current_time(COORDINATOR_PROMPT),
+            coordinator_query(summary, watcher["text"], regulation_step["text"]),
+            deadline,
+            tools=False,
+        ).text,
+    )
+    steps = [watcher, regulation_step, coordinator]
+    return {"steps": steps, "total_ms": int((time.monotonic() - started) * 1000)}
+
+
+def _ask(
+    db: Session, system: str, query: str, deadline: llm.Deadline, *, tools: bool
+) -> llm.ChatResult:
+    """Model çağrısı; hataları uçların beklediği `TimeoutError` / `AssistantUnavailable`'a çevirir."""
+    try:
+        result = llm.ask(db, system, query, deadline, tools=tools)
+        return llm.ChatResult(text=plain_text(result.text), actions=result.actions)
+    except llm.LLMTimeout as exc:
+        raise TimeoutError("Model zamanında yanıt vermedi") from exc
+    except llm.LLMError as exc:
+        raise AssistantUnavailable(str(exc)) from exc
+
+
+def plain_text(text: str) -> str:
+    """Markdown işaretlerini siler (`**kalın**`, `# başlık`, `` `kod` ``); arayüz düz metin gösterir
+    ve sesli okuma "yıldız yıldız" demesin. Madde işaretli satırların `- `'i kalır."""
+    text = re.sub(r"\*\*|__|`", "", text)
+    text = re.sub(r"(?m)^\s*#{1,6}\s*", "", text)
+    return text.strip()
+
+
+def _step(agent: str, text: str) -> dict[str, Any]:
+    """Bir analiz adımı; boş metin kabul edilmez (uç 503 döndürürdü, burada nedenini logla)."""
+    text = text.strip()
+    if not text:
+        log.warning("Analiz adımı boş metin döndürdü: %s", agent)
+        raise AssistantUnavailable("Model boş yanıt verdi")
+    return {"agent": agent, "at": datetime.now(UTC), "text": text}
+
+
+def _local_time(iso: str | None) -> str:
+    if not iso:
+        return "bilinmiyor"
+    return datetime.fromisoformat(iso).strftime("%d.%m.%Y %H:%M")
+
+
+def watcher_text(summary: dict[str, Any]) -> str:
+    """Gözcü adımı: dedektörün gözlemi, olay verisinden üretilir (model gerekmez)."""
+    place = summary["camera"]
+    if summary.get("area"):
+        place += f" ({summary['area']})"
+    parts = [
+        f"{summary['code']}: {_local_time(summary.get('created_at_local'))} sırasında {place} "
+        f"kamerasında {TYPE_LABELS.get(summary['type'], summary['type'])} tespit edildi.",
+        f"Güven %{round(summary['confidence'] * 100)}, "
+        f"ciddiyet {SEVERITY_LABELS.get(summary['severity'], summary['severity'])}.",
+    ]
+    if summary.get("zone"):
+        parts.append(f"Bölge: {summary['zone']}.")
+    return " ".join(parts)
+
+
+def _event_block(summary: dict[str, Any]) -> str:
+    return (
+        f"Olay: {summary['code']}\n"
+        f"Tür: {TYPE_LABELS.get(summary['type'], summary['type'])}\n"
+        f"Ciddiyet: {SEVERITY_LABELS.get(summary['severity'], summary['severity'])}\n"
+        f"Kamera: {summary['camera']} / alan: {summary.get('area') or '-'}\n"
+        f"Bölge: {summary.get('zone') or '-'}\n"
+        f"Zaman (İstanbul): {_local_time(summary.get('created_at_local'))}\n"
+        f"Durum: {summary['status']}"
+    )
+
+
+def regulation_query(summary: dict[str, Any], laws: str) -> str:
+    texts = laws or "(Bu olay türü için mevzuat metni tanımlı değil.)"
+    return f"{_event_block(summary)}\n\nMevzuat metinleri:\n{texts}"
+
+
+def coordinator_query(summary: dict[str, Any], watcher: str, regulation_text: str) -> str:
+    return (
+        f"{_event_block(summary)}\n\nGözcü: {watcher}\n\nİSG Mevzuat: {regulation_text}"
+    )

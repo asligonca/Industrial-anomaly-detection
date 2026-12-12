@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,6 +44,34 @@ class Settings(BaseSettings):
     gemini_model: str = Field(
         default="gemini-3.8-flash",
         description="Asistan ve analizin kullandığı Gemini modeli; varsayılanı Emre değiştirebilir",
+    )
+    gemini_fallback_models: str = Field(
+        default="gemini-3.7-flash,gemini-3.5-flash",
+        description="Ana model yoğun/yanıtsızken sırayla denenecek yedek Gemini modelleri (virgülle)",
+    )
+    gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = Field(
+        default="low",
+        description="Gemini düşünme seviyesi; düşük seviye gecikmeyi azaltır, boş = modelin varsayılanı",
+    )
+    groq_api_key: str = Field(
+        default="",
+        description="Groq anahtarı; doluysa Gemini'den sonra yedek sağlayıcı olarak denenir",
+    )
+    groq_model: str = Field(
+        default="openai/gpt-oss-120b", description="Yedek sağlayıcının modeli (Groq)"
+    )
+    assistant_request_timeout_seconds: float = Field(
+        default=10,
+        gt=0,
+        description="Tek bir model isteği için üst süre; toplam süre `ASSISTANT_TIMEOUT_SECONDS`'tır",
+    )
+    assistant_provider_cooldown_seconds: float = Field(
+        default=60,
+        ge=0,
+        description="Hata veren model bu süre boyunca atlanır (bozuk modele her adımda süre harcanmasın); 0 = kapalı",
+    )
+    assistant_max_tool_rounds: int = Field(
+        default=5, ge=1, description="Bir soruda modelin en fazla kaç tur araç çağırabileceği"
     )
     assistant_timeout_seconds: float = Field(
         default=20, gt=0, description="Asistan ya da analiz bu sürede bitmezse 504"
