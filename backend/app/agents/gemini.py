@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 import httpx
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -85,12 +86,22 @@ def _generate(
         if exc.code in (408, 504):
             raise LLMTimeout(f"Gemini zaman aşımı ({exc.code})") from exc
         raise LLMError(f"Gemini hatası ({exc.code})") from exc
-    except httpx.TimeoutException as exc:
+    except (httpx.TimeoutException, httpx2.TimeoutException) as exc:
         log.warning("Gemini zaman aşımı: model=%s", model)
         raise LLMTimeout("Gemini zaman aşımı") from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, httpx2.HTTPError) as exc:
         log.warning("Gemini bağlantı hatası: model=%s %s", model, type(exc).__name__)
         raise LLMError("Gemini bağlantı hatası") from exc
+
+
+def _content(response: types.GenerateContentResponse, model: str) -> types.Content:
+    """Yanıtın ilk adayının içeriği; aday yoksa (ör. içerik filtresi) ya da boşsa `LLMError`."""
+    candidates = response.candidates or []
+    content = candidates[0].content if candidates else None
+    if content is None:
+        log.warning("Gemini aday döndürmedi: model=%s", model)
+        raise LLMError("Gemini aday döndürmedi")
+    return content
 
 
 def _collect_action(result: dict[str, Any], actions: list[dict[str, Any]]) -> None:
@@ -108,7 +119,29 @@ def run(
     *,
     tools: bool = True,
 ) -> ChatResult:
-    """Tek bir modelle konuşmayı baştan sona çalıştırır."""
+    """Tek bir modelle konuşmayı baştan sona çalıştırır.
+
+    Beklenmeyen hatalar (ör. biçimi farklı bir yanıt) `LLMError`'a çevrilir; böylece sıradaki
+    sağlayıcı denenir. Loga yalnızca hata türü yazılır, metni yazılmaz.
+    """
+    try:
+        return _converse(db, model, system, query, deadline, tools=tools)
+    except LLMError:
+        raise
+    except Exception as exc:
+        log.warning("Gemini yanıtı işlenemedi: model=%s tür=%s", model, type(exc).__name__)
+        raise LLMError(f"Gemini yanıtı işlenemedi ({type(exc).__name__})") from exc
+
+
+def _converse(
+    db: Session,
+    model: str,
+    system: str,
+    query: str,
+    deadline: Deadline,
+    *,
+    tools: bool,
+) -> ChatResult:
     declarations = build_declarations() if tools else []
     contents: list[types.Content] = [types.Content(role="user", parts=[types.Part(text=query)])]
     actions: list[dict[str, Any]] = []
@@ -117,11 +150,12 @@ def run(
         response = _generate(
             model, system, contents, deadline, declarations=declarations, allow_calls=True
         )
+        content = _content(response, model)
         calls = response.function_calls or []
         if not calls:
             return ChatResult(text=(response.text or "").strip(), actions=actions)
         # Modelin kendi içeriğini aynen geri ekle (düşünme imzaları korunur)
-        contents.append(response.candidates[0].content)
+        contents.append(content)
         parts = []
         for call in calls:
             result = run_tool(db, call.name, dict(call.args or {}))
@@ -134,4 +168,5 @@ def run(
     response = _generate(
         model, system, contents, deadline, declarations=declarations, allow_calls=False
     )
+    _content(response, model)
     return ChatResult(text=(response.text or "").strip(), actions=actions)

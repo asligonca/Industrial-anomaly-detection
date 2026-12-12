@@ -4,11 +4,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.api.routes import alarms
 from app.core.config import settings
+from app.core.errors import UnhandledErrorMiddleware
 from app.core.logging import install_token_log_filter
 
 install_token_log_filter()
 
 app = FastAPI(title=settings.app_name)
+app.add_middleware(UnhandledErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,

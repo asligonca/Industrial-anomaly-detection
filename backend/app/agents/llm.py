@@ -13,7 +13,9 @@ API anahtarları yalnızca `settings`'tedir; hiçbir yanıta ya da loga yazılma
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -23,7 +25,7 @@ from app.core.config import settings
 log = logging.getLogger(__name__)
 
 # Bundan az süre kaldıysa yeni istek başlatılmaz
-MIN_REQUEST_SECONDS = 0.5
+MIN_REQUEST_SECONDS = 3.0
 
 # Hata veren (sağlayıcı, model) çifti bu süreye kadar atlanır; başarıyla yanıt verirse listeden çıkar
 _cooldown: dict[tuple[str, str], float] = {}
@@ -103,23 +105,20 @@ def configured() -> bool:
 def ask(
     db: Session, system: str, query: str, deadline: Deadline, *, tools: bool = True
 ) -> ChatResult:
-    """Soruyu sağlayıcı sırasıyla dener. `tools=False` ise araç tanımı gönderilmez."""
-    # İçe aktarma burada: sağlayıcı modülleri bu dosyadaki hata sınıflarını kullanır
-    from app.agents import gemini, groq
+    """Soruyu sağlayıcı sırasıyla dener. `tools=False` ise araç tanımı gönderilmez.
 
-    callers = {"gemini": gemini.run, "groq": groq.run}
+    Kalan süre `MIN_REQUEST_SECONDS`'tan azsa yeni deneme başlatılmaz, `LLMTimeout` fırlatılır:
+    bu kadar kısa süreyle başlatılan istek yanıt gelmeden kesilir, bazı modeller de 400 döner.
+    """
     chain = attempts()
     if not chain:
         raise LLMError("hiçbir sağlayıcı yapılandırılmamış")
     last: LLMError | None = None
     for provider, model in chain:
+        if deadline.remaining() < MIN_REQUEST_SECONDS:
+            raise LLMTimeout("süre bütçesi doldu") from last
         try:
-            result = callers[provider](db, model, system, query, deadline, tools=tools)
-        except LLMTimeout as exc:
-            last = exc
-            _cool_down((provider, model))
-            if deadline.remaining() < MIN_REQUEST_SECONDS:
-                break
+            result = _caller(provider)(db, model, system, query, deadline, tools=tools)
         except LLMError as exc:
             last = exc
             _cool_down((provider, model))
@@ -129,6 +128,20 @@ def ask(
         log.info("Deneme başarısız, sıradakine geçiliyor: %s %s", provider, model)
     assert last is not None  # zincir en az bir deneme içerir
     raise last
+
+
+def _caller(provider: str) -> Callable[..., ChatResult]:
+    """Sağlayıcının `run` fonksiyonu.
+
+    Modül burada, yalnızca gerektiğinde içe aktarılır: sağlayıcı modülleri bu dosyadaki hata
+    sınıflarını kullanır ve birinin paketi eksikse diğeri yine denenebilir.
+    """
+    try:
+        module = import_module(f"app.agents.{provider}")
+    except ImportError as exc:
+        log.warning("Sağlayıcı modülü yüklenemedi: %s %s", provider, type(exc).__name__)
+        raise LLMError(f"{provider} modülü yüklenemedi") from exc
+    return module.run
 
 
 def _cool_down(attempt: tuple[str, str]) -> None:

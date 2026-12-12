@@ -35,12 +35,13 @@ class TokenQueryFilter(logging.Filter):
 
 
 def configured_secrets() -> list[str]:
-    """Ayarlardaki gizli değerler: JWT imza anahtarı, internal, dedektör ve Gemini anahtarları."""
+    """Ayarlardaki gizli değerler: JWT imza anahtarı, internal, dedektör, Gemini ve Groq anahtarları."""
     values = (
         settings.jwt_secret_key,
         settings.internal_api_key,
         settings.detector_stream_key,
         settings.gemini_api_key,
+        settings.groq_api_key,
     )
     return [value for value in values if value.strip()]
 

@@ -31,14 +31,42 @@ def load(event_type: str) -> str:
 
 
 # Operatör mevzuat sorusu sorduğunda tüm özetler prompt'a girer (yalnızca bu durumda, token için)
-QUESTION_WORDS = ("mevzuat", "yönetmelik", "kanun", "madde", "6331", "ceza", "yasa", "hüküm", "kkd")
+QUESTION_WORDS = (
+    "mevzuat",
+    "yönetmeli",
+    "kanun",
+    "madde",
+    "6331",
+    "ceza",
+    "yasa",
+    "hüküm",
+    "kkd",
+    "aykırı",
+    "zorunlu",
+    "yükümlü",
+    "isg",
+    "iş sağlığı",
+    "koruyucu donanım",
+)
 ALL_FILES = ["genel.md", "kkd.md", "yasakli_bolge.md"]
 
 
+def _fold(text: str) -> str:
+    """Küçük harfe çevirir; `İ`/`I`/`ı` farkını siler (`İSG`, `ISG`, `isg` aynı olur).
+
+    `İ`, `casefold` ile `i` + birleşik nokta olduğu için önce elle çevrilir.
+    """
+    return text.replace("İ", "i").replace("I", "ı").casefold().replace("ı", "i")
+
+
 def is_question(query: str) -> bool:
-    """Soru mevzuatla ilgili görünüyor mu (anahtar kelime kontrolü)."""
-    text = query.casefold().replace("İ", "i").replace("I", "ı")
-    return any(word in text for word in QUESTION_WORDS)
+    """Soru mevzuatla ilgili görünüyor mu (anahtar kelime kontrolü).
+
+    Kelimeler kök olarak yazılır: Türkçe ek ve ünsüz yumuşaması alt dizeyi bozmasın
+    (`yönetmelik` → `yönetmeliğe`).
+    """
+    text = _fold(query)
+    return any(_fold(word) in text for word in QUESTION_WORDS)
 
 
 @cache

@@ -39,14 +39,14 @@ class Settings(BaseSettings):
     )
     gemini_api_key: str = Field(
         default="",
-        description="Gemini API anahtarı; boşsa asistan ve analiz kapalı, ajanlar `down` görünür",
+        description="Gemini API anahtarı; bu ve Groq anahtarı boşsa asistan, analiz kapalı, ajanlar `down`",
     )
     gemini_model: str = Field(
-        default="gemini-3.8-flash",
-        description="Asistan ve analizin kullandığı Gemini modeli; varsayılanı Emre değiştirebilir",
+        default="gemini-3.5-flash",
+        description="Asistan ve analizin kullandığı Gemini modeli; 3.8-flash araçlı yanıtta 20 sn sınırını aşıyor",
     )
     gemini_fallback_models: str = Field(
-        default="gemini-3.7-flash,gemini-3.5-flash",
+        default="",
         description="Ana model yoğun/yanıtsızken sırayla denenecek yedek Gemini modelleri (virgülle)",
     )
     gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = Field(
