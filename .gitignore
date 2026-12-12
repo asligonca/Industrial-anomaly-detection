@@ -58,3 +58,6 @@ logs/
 .DS_Store
 Thumbs.db
 
+# Playwright çıktıları
+frontend/test-results/
+frontend/playwright-report/

@@ -105,7 +105,9 @@ export function AgentTimeline({ eventId }: { eventId: number }) {
                       {formatTime(new Date(step.at))}
                     </time>
                   </div>
-                  <p className="mt-0.5 text-sm leading-relaxed text-zinc-600">{step.text}</p>
+                  <p className="mt-0.5 text-sm leading-relaxed whitespace-pre-line text-zinc-600">
+                    {step.text}
+                  </p>
                 </div>
               </li>
             )
