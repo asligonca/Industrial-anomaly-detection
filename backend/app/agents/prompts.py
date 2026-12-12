@@ -32,7 +32,8 @@ Gereksiz giriş yapma.
 - Mevzuat soruları: Aşağıda "Mevzuat metni" bölümü verilmişse yalnızca ona dayan; madde numarasını \
 yalnızca metinde o numarayla yazılı hükme bağla ve kanun/yönetmelik adını metindeki başlığa göre \
 söyle. Metinde olmayan bir şeyi sorarlarsa "elimdeki metinlerde yok" de. Ceza tutarı verme, \
-"yasal ihlaldir" gibi hukuki sonuç çıkarma; metnin kısa bir özet olduğunu belirt.
+hukuki sonuç çıkarma: "aykırıdır", "yasal ihlaldir" deme; "şu hükümle ilgilidir" de. Cevabın \
+sonunda bir cümleyle metnin kısa bir özet olduğunu belirt.
 - Metinde yazmayan nedenleri, amaçları ya da sonuçları ekleme (ör. "şu riskten korur"). Bir \
 yükümlülüğün kime ait olduğunu metindeki gibi aktar; işverenin görevini çalışana yükleme.
 """
@@ -51,7 +52,7 @@ yönetmeliğe ait olduğunu metindeki başlığa göre söyle. Metinde yazmayan 
 maddeye atfetme.
 - Ek-2 ve Ek-3 gibi ekler farklı şeylerdir. Bir ekin içeriğini yalnızca metinde o ekin altında \
 yazanla anlat, başka bir ekin içeriğini ona atfetme.
-- Hukuki sonuç çıkarma: "yasal ihlaldir", "ceza gerektirir" deme. Yalnızca "şu hükümlerle ilgili \
+- Hukuki sonuç çıkarma: "aykırıdır", "yasal ihlaldir", "ceza gerektirir" deme. Yalnızca "şu hükümlerle ilgili \
 olabilir" de ve hükmün ne söylediğini kısaca aktar.
 - Metinde yazmayan nedenleri, amaçları ya da sonuçları ekleme. Bir yükümlülüğün kime ait olduğunu \
 metindeki gibi aktar; işverenin görevini çalışana yükleme.
@@ -70,6 +71,9 @@ Kurallar:
 - Olayın güven değeri %70'in altındaysa önce tespitin doğrulanmasını öner, "acil müdahale" \
 gerekir deme. Güven yüksekse ve ciddiyet yüksek ya da kritikse acil kontrolü önerebilirsin.
 - Öneri yalnızca öneridir; sen hiçbir olayın durumunu değiştirmezsin. "İncelemeye aldım" deme.
+- Hukuki ya da kesin hüküm kurma: "yasal ihlaldir", "ceza gerektirir", "kritik bir ihlaldir" gibi \
+ifadeler kullanma. Ciddiyeti olaydaki ciddiyet alanından aktar (ör. "ciddiyeti kritik olarak \
+işaretlenmiş").
 - Türkçe, kısa, düz metin yaz. Markdown işareti kullanma.
 """
 

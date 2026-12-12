@@ -830,6 +830,7 @@ def test_cooldown_can_be_disabled(db_session, operator_user, monkeypatch):
         "6331 sayılı kanunun 4. maddesi",
         "İş sağlığı açısından ne gerekir?",
         "Koruyucu donanım kullanmayana ne olur?",
+        "Bu yasaya göre ne yapmalıyım?",
     ],
 )
 def test_is_question_true(query):
@@ -838,7 +839,13 @@ def test_is_question_true(query):
 
 @pytest.mark.parametrize(
     "query",
-    ["Son 24 saatte kaç olay oldu?", "Kamera durumları ne?", "Kaç baret ihlali var?"],
+    [
+        "Son 24 saatte kaç olay oldu?",
+        "Kamera durumları ne?",
+        "Kaç baret ihlali var?",
+        "Yasaklı bölgede kaç olay var?",
+        "Yasak bölgeye kim girdi?",
+    ],
 )
 def test_is_question_false(query):
     assert not regulation.is_question(query)
