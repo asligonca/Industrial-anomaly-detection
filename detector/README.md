@@ -102,9 +102,17 @@ basılan yerin önemli olduğu için.
 - Kişi modeli yalnızca yasaklı bölgesi olan kamerada yüklenir ve çalışır; bölgesi olmayan kamera
   hız kaybetmez. Kişi modeli `person_stride` karede bir çalışır (varsayılan 2): kişiler kafa kutusu
   kadar hızlı değişmez, arada son kutular kullanılır. Aynı koşulda 1'e göre bölgeli kamerada %25-30 hız.
-- Darboğaz çoğunlukla işlemcidir (model çağrısı, takip, kare hazırlama), ekran kartı değil.
-  Dizüstü bilgisayar pildeyken işlemci ve ekran kartı kısıldığı için FPS birkaç kat düşer; demo ve
-  ölçüm şarjda, "En iyi performans" güç modunda yapılmalı.
+- Darboğaz çoğunlukla işlemcidir (model çağrısı, takip, kare hazırlama), ekran kartı değil
+  (ölçümde ekran kartı %4–11 kullanımda).
+- Dizüstü bilgisayar pildeyken işlemci ve ekran kartı kısılır, FPS birkaç kat düşer. Demo ve ölçüm
+  şarjda yapılmalı. RTX 4060 Laptop, 3 video kamera, 2'sinde yasaklı bölge, `person_stride: 2`:
+
+  | | Bölgesiz kamera | Bölgeli kamera | Tek model çağrısı |
+  |---|---|---|---|
+  | Şarjda | 20–26 FPS | 13–18 FPS | ~10 ms |
+  | Pilde | ~6 FPS | ~3–4 FPS | ~70 ms |
+
+  Kural 15 görünümün 10'unda kesinleştiği için 13 FPS'te bile ihlal ~1 sn içinde düşer.
 - Canlı görüntüde yasaklı alan yarı saydam kırmızı; bölgedeki kişi turuncu sayaçla
   (`bolgede 6/10`), kesinleşince kırmızı `YASAK BOLGE` ile, bölge dışındaki kişi ince gri çizilir.
 - Herkes ihlal sayılır: dedektör kişinin kim olduğunu bilmez (yetkili personel ayrımı yok).
