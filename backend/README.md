@@ -11,7 +11,7 @@ kayıtlarını, olay durum geçmişini ve denetim kaydını yönetir.
 ## Gereksinimler
 - Windows, PowerShell
 - Python 3.13
-- Veritabanı SQLite'tır, ayrı kurulum gerekmez
+- Veritabanı varsayılan olarak SQLite'tır, ayrı kurulum gerekmez (PostgreSQL için aşağıdaki "PostgreSQL ile çalıştırma" bölümüne bakın)
 
 ## Kurulum
 Tüm komutlar `backend` klasöründe çalıştırılır.
@@ -148,6 +148,33 @@ alembic upgrade head
 ```
 İkinci komuttan önce `alembic/versions/` altındaki yeni dosyayı gözden geçirin.
 Hangi migration'da olduğunuzu görmek için: `alembic current`
+
+## PostgreSQL ile çalıştırma
+Geliştirmede SQLite, üretimde PostgreSQL kullanılır. Kod ikisinde de aynıdır; yalnızca `DATABASE_URL` değişir.
+Sürücü (`psycopg`) `requirements.txt` içindedir.
+
+1. Veritabanını oluşturun (kullanıcı adı ve parolayı kendinize göre değiştirin):
+```sql
+CREATE USER kullanici WITH PASSWORD 'sifre';
+CREATE DATABASE baret OWNER kullanici;
+```
+2. `.env` içinde SQLite satırının yerine yazın:
+```
+DATABASE_URL=postgresql+psycopg://kullanici:sifre@localhost:5432/baret
+```
+3. Tabloları oluşturun ve örnek veriyi yükleyin:
+```powershell
+alembic upgrade head
+python -m app.scripts.seed
+```
+
+Migration'lar PostgreSQL 16'da denendi: `alembic upgrade head` (4 migration, 9 tablo), `downgrade base` ve yeniden `upgrade`, seed.
+Test paketinin tamamı da PostgreSQL 16'da geçti (Cudi, test sırasında `conftest.py`'deki URL değiştirilerek). Test paketinde
+PostgreSQL modu yoktur; `pytest` her zaman bellek içi SQLite kullanır.
+
+PostgreSQL'de testleri çalıştırırken:
+- Açık bağlantılar `DROP TABLE` ifadelerini kilitleyebilir (bağlantı bırakılmadığı sürece DROP bekler). Her testten sonra oturum ve bağlantılar kapatılmalıdır.
+- Her testten önce şema sıfırlanmalıdır (tabloları silip yeniden oluşturmak ya da `alembic downgrade base` + `upgrade head`); aksi hâlde önceki testin verisi sonrakini etkiler.
 
 ## Testler
 Test paketleri çalışma ortamı için gerekmez; ayrı dosyadadır. Testler **`backend` klasöründe** çalıştırılmalıdır:
