@@ -82,6 +82,7 @@ class ZonesConfig:
     person_weights: str = "yolo11s.pt"   # hazır COCO modeli, "person" sınıfı
     person_conf: float = 0.4
     person_imgsz: int = 640
+    person_stride: int = 2          # kişi modeli her N karede bir çalışır (arada son kutular kullanılır)
     # source: config için: [{id, camera_id, name, polygon: [[x, y], ...], rule_type}]
     # id backend'deki bölge id'si olmalı, yoksa backend olayı 422 ile reddeder.
     definitions: list[dict] = field(default_factory=list)
@@ -141,6 +142,8 @@ def load_config(path: str | Path) -> AppConfig:
 
     z = cfg.zones
     if z.enabled:
+        if z.person_stride < 1:
+            raise ValueError("zones.person_stride en az 1 olmalı.")
         if z.source not in ("backend", "config"):
             raise ValueError("zones.source 'backend' ya da 'config' olmalı.")
         if z.source == "backend" and not z.url:

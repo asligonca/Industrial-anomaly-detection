@@ -187,6 +187,8 @@ class CameraWorker(threading.Thread):
             forget_after_s=v.forget_after_s, dedup_s=v.dedup_s, dedup_radius=v.dedup_radius,
         )
         self.person_model: YOLO | None = None
+        self._person_tick = 0
+        self._persons: list[Detection] = []
 
     @property
     def camera_id(self) -> int:
@@ -340,8 +342,14 @@ class CameraWorker(threading.Thread):
         """Yasaklı bölge varsa kişileri bulur, bölge ihlallerini olaya çevirir."""
         self._sync_zones()
         if not self.zone_monitor.active or self.person_model is None:
+            self._persons = []
             return []
         m, z = self.cfg.model, self.cfg.zones
+        # Kişiler kafa kutusu kadar hızlı değişmez: her N karede bir bakmak yeterli.
+        # Aradaki karelerde son kutular çizilir, ihlal sayacı ilerlemez.
+        self._person_tick += 1
+        if (self._person_tick - 1) % z.person_stride:
+            return self._persons
         result = self.person_model.track(
             frame, persist=True, tracker=m.tracker, imgsz=z.person_imgsz,
             conf=z.person_conf, iou=m.iou, device=m.device, classes=[_COCO_PERSON],
@@ -376,4 +384,5 @@ class CameraWorker(threading.Thread):
                      v.track_id, zone.name)
             self.sink.submit(event, snap)
             self.events_sent += 1
+        self._persons = persons
         return persons

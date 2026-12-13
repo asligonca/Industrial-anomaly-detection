@@ -55,6 +55,7 @@ zones:                              # yasaklı bölge ihlali (kişinin ayakları
   person_weights: weights/yolo11s.pt   # hazır COCO modeli ("person"); yoksa yolo11s.pt yazın, iner
   person_conf: 0.4
   person_imgsz: 640
+  person_stride: 2                  # kişi modeli 2 karede bir (işlemci yükü; bölgeli kamerada ~%25-30 hız)
   # source: config ile bölgeler buradan okunur (id backend'deki bölge id'si olmalı):
   # definitions:
   #   - {id: 4, camera_id: 3, name: "Server odası", rule_type: restricted,

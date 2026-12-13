@@ -100,7 +100,11 @@ basılan yerin önemli olduğu için.
   yenilenir; panelde eklenen ya da silinen bölge bu sürede devreye girer. Backend'e ulaşılamazsa
   eldeki bölgelerle devam edilir. Test için `source: config` ile bölgeler yapılandırmadan da verilebilir.
 - Kişi modeli yalnızca yasaklı bölgesi olan kamerada yüklenir ve çalışır; bölgesi olmayan kamera
-  hız kaybetmez. RTX 4060'ta ölçüm (3 kamera aynı anda): bölgesiz kamera 16 FPS, bölgeli kamera 9 FPS.
+  hız kaybetmez. Kişi modeli `person_stride` karede bir çalışır (varsayılan 2): kişiler kafa kutusu
+  kadar hızlı değişmez, arada son kutular kullanılır. Aynı koşulda 1'e göre bölgeli kamerada %25-30 hız.
+- Darboğaz çoğunlukla işlemcidir (model çağrısı, takip, kare hazırlama), ekran kartı değil.
+  Dizüstü bilgisayar pildeyken işlemci ve ekran kartı kısıldığı için FPS birkaç kat düşer; demo ve
+  ölçüm şarjda, "En iyi performans" güç modunda yapılmalı.
 - Canlı görüntüde yasaklı alan yarı saydam kırmızı; bölgedeki kişi turuncu sayaçla
   (`bolgede 6/10`), kesinleşince kırmızı `YASAK BOLGE` ile, bölge dışındaki kişi ince gri çizilir.
 - Herkes ihlal sayılır: dedektör kişinin kim olduğunu bilmez (yetkili personel ayrımı yok).
