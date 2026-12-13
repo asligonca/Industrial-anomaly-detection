@@ -73,6 +73,21 @@ class StreamConfig:
 
 
 @dataclass
+class ZonesConfig:
+    """Yasaklı bölge ihlali (kişinin ayak noktası bölgedeyse olay)."""
+    enabled: bool = False
+    source: str = "backend"         # "backend": GET /api/internal/cameras, "config": aşağıdaki liste
+    url: str | None = None          # boşsa sink.url'den türetilir (.../internal/cameras)
+    refresh_s: float = 30.0         # backend'den bölgeleri yenileme aralığı
+    person_weights: str = "yolo11s.pt"   # hazır COCO modeli, "person" sınıfı
+    person_conf: float = 0.4
+    person_imgsz: int = 640
+    # source: config için: [{id, camera_id, name, polygon: [[x, y], ...], rule_type}]
+    # id backend'deki bölge id'si olmalı, yoksa backend olayı 422 ile reddeder.
+    definitions: list[dict] = field(default_factory=list)
+
+
+@dataclass
 class AppConfig:
     model: ModelConfig
     cameras: list[CameraConfig]
@@ -80,6 +95,7 @@ class AppConfig:
     sink: SinkConfig = field(default_factory=SinkConfig)
     snapshot: SnapshotConfig = field(default_factory=SnapshotConfig)
     stream: StreamConfig = field(default_factory=StreamConfig)
+    zones: ZonesConfig = field(default_factory=ZonesConfig)
 
 
 def _expand_env(value):
@@ -109,6 +125,7 @@ def load_config(path: str | Path) -> AppConfig:
         sink=SinkConfig(**raw.get("sink", {})),
         snapshot=SnapshotConfig(**raw.get("snapshot", {})),
         stream=StreamConfig(**raw.get("stream", {})),
+        zones=ZonesConfig(**raw.get("zones", {})),
     )
     # "${BARET_STREAM_KEY}" ortam değişkeni tanımlı değilse metin olduğu gibi kalır;
     # anahtarı sessizce kapatmak yerine dur.
@@ -121,4 +138,14 @@ def load_config(path: str | Path) -> AppConfig:
         raise ValueError("min_hits 1 ile window_frames arasında olmalı.")
     if cfg.sink.type == "http" and not (cfg.sink.url and cfg.sink.api_key):
         raise ValueError("http sink için url ve api_key gerekli.")
+
+    z = cfg.zones
+    if z.enabled:
+        if z.source not in ("backend", "config"):
+            raise ValueError("zones.source 'backend' ya da 'config' olmalı.")
+        if z.source == "backend" and not z.url:
+            if not (cfg.sink.type == "http" and cfg.sink.url):
+                raise ValueError("zones.source: backend için zones.url ya da http sink gerekli.")
+            base = cfg.sink.url.rstrip("/")
+            z.url = (base[: -len("/events")] if base.endswith("/events") else base) + "/cameras"
     return cfg

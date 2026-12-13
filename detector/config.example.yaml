@@ -47,3 +47,15 @@ stream:                             # kutulu canlı MJPEG akışı: http://host:
   max_width: 960
   jpeg_quality: 70
   max_fps: 15                       # izleyici başına üst sınır
+
+zones:                              # yasaklı bölge ihlali (kişinin ayakları bölgedeyse olay)
+  enabled: false
+  source: backend                   # backend: GET /api/internal/cameras (sink.url ve api_key ile)
+  refresh_s: 30                     # panelde eklenen bölge bu kadar saniyede devreye girer
+  person_weights: weights/yolo11s.pt   # hazır COCO modeli ("person"); yoksa yolo11s.pt yazın, iner
+  person_conf: 0.4
+  person_imgsz: 640
+  # source: config ile bölgeler buradan okunur (id backend'deki bölge id'si olmalı):
+  # definitions:
+  #   - {id: 4, camera_id: 3, name: "Server odası", rule_type: restricted,
+  #      polygon: [[0.55, 0.3], [0.9, 0.3], [0.9, 0.85], [0.55, 0.85]]}

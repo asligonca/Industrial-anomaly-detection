@@ -11,6 +11,7 @@ from .config import load_config
 from .pipeline import CameraWorker
 from .sinks import build_sink
 from .stream import StreamServer
+from .zones import Zone, ZoneSource
 
 
 def _show_loop(workers: list[CameraWorker], stop: threading.Event) -> None:
@@ -54,7 +55,17 @@ def main() -> None:
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
 
-    workers = [CameraWorker(cam, cfg, sink, stop, show=args.show) for cam in cfg.cameras]
+    zone_source = None
+    if cfg.zones.enabled:
+        z = cfg.zones
+        if z.source == "config":
+            zone_source = ZoneSource(static=[Zone.from_dict(d) for d in z.definitions])
+        else:
+            zone_source = ZoneSource(url=z.url, api_key=cfg.sink.api_key, refresh_s=z.refresh_s)
+            zone_source.start()
+
+    workers = [CameraWorker(cam, cfg, sink, stop, show=args.show, zone_source=zone_source)
+               for cam in cfg.cameras]
     for w in workers:
         w.start()
 
@@ -73,6 +84,8 @@ def main() -> None:
 
     if server:
         server.stop()
+    if zone_source:
+        zone_source.stop()
     sink.close()
     log.info("Toplam olay: %d", sum(w.events_sent for w in workers))
 

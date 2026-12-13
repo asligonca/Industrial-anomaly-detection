@@ -85,6 +85,26 @@ Tracker kişiyi kaybedip yeni `track_id` verirse (ışık, buhar, bir şeyin ark
 kaybolan kişinin yerinde `dedup_s` saniye içinde çıkan yeni ihlal aynı kişi sayılır ve
 tekrar gönderilmez. O anda hâlâ görünen bir kişinin yanındaki ikinci kişi ayrıca raporlanır.
 
+## Yasaklı bölge
+
+`zones.enabled: true` olunca, panelde `restricted` (yasaklı) türünde bölgesi olan kameralarda
+kişiler ayrıca hazır bir modelle (`yolo11s.pt`, COCO "person" sınıfı) bulunur. Kişinin **ayak
+noktası** (kutunun alt ortası) bölge çokgeninin içindeyse kişi bölgede sayılır; kafanın değil,
+basılan yerin önemli olduğu için.
+
+- Kural baretteki ile aynı: kişi son `window_frames` görünümünün en az `min_hits` tanesinde
+  bölgedeyse ihlal kesinleşir, o kişi o bölge için bir kez raporlanır. Sınırda bir anlık
+  geçişler ve kimlik değişimleri olay üretmez.
+- Olay: `type: restricted_zone`, `zone_id` bölgenin id'si, `bbox` kişinin kutusu.
+- Bölgeler backend'den (`GET /api/internal/cameras` cevabındaki `zones`) `refresh_s` saniyede bir
+  yenilenir; panelde eklenen ya da silinen bölge bu sürede devreye girer. Backend'e ulaşılamazsa
+  eldeki bölgelerle devam edilir. Test için `source: config` ile bölgeler yapılandırmadan da verilebilir.
+- Kişi modeli yalnızca yasaklı bölgesi olan kamerada yüklenir ve çalışır; bölgesi olmayan kamera
+  hız kaybetmez. RTX 4060'ta ölçüm (3 kamera aynı anda): bölgesiz kamera 16 FPS, bölgeli kamera 9 FPS.
+- Canlı görüntüde yasaklı alan yarı saydam kırmızı; bölgedeki kişi turuncu sayaçla
+  (`bolgede 6/10`), kesinleşince kırmızı `YASAK BOLGE` ile, bölge dışındaki kişi ince gri çizilir.
+- Herkes ihlal sayılır: dedektör kişinin kim olduğunu bilmez (yetkili personel ayrımı yok).
+
 ## Gönderilen olay
 
 `multipart/form-data`, başlık `X-API-Key`:
