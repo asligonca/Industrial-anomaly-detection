@@ -1,31 +1,30 @@
 import { useCreateZone } from '@/api/hooks/useCreateZone'
+import { useZones } from '@/api/hooks/useZones'
 import { Button } from '@/components/ui/Button'
 import { inputClass } from '@/components/ui/inputStyles'
+import { cameraConnection } from '@/lib/cameraConnection'
 import { ruleTypeLabels, ruleTypes } from '@/lib/labels'
 import type { Camera, Point, RuleType } from '@/types'
 import { useId, useRef, useState } from 'react'
 import { inlineErrorClass } from './adminStyles'
-
-/**
- * Bölge çizim aracı henüz yok: yeni bölge tüm kareyi kaplar (görüntüye göre 0–1 köşeler).
- * Backend `polygon`'u zorunlu tutarsa bu gönderilir (backend-notlari madde 14–15).
- */
-const FULL_FRAME_POLYGON: Point[] = [
-  [0, 0],
-  [1, 0],
-  [1, 1],
-  [0, 1],
-]
+import { ZonePolygonEditor } from './ZonePolygonEditor'
 
 const DEFAULT_RULE: RuleType = 'restricted'
 
-/** Bölgeler listesinin altındaki ekleme satırı: ad, kamera, kural tipi, "Ekle". */
+/**
+ * Bölgeler listesinin altındaki ekleme satırı: ad, kamera, kural tipi, "Ekle". Altında kamera
+ * görüntüsü üzerinde çokgen çizimi; "Ekle" yalnızca çizim tamamlanınca gönderir.
+ */
 export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
   const create = useCreateZone()
+  const zones = useZones()
   const [name, setName] = useState('')
   const [pickedCamera, setPickedCamera] = useState<number | null>(null)
   const [rule, setRule] = useState<RuleType>(DEFAULT_RULE)
   const [nameError, setNameError] = useState(false)
+  const [points, setPoints] = useState<Point[]>([])
+  const [completed, setCompleted] = useState(false)
+  const [polygonError, setPolygonError] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const errorId = useId()
 
@@ -33,6 +32,17 @@ export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
   const cameraId =
     cameras?.find((camera) => camera.id === pickedCamera)?.id ?? cameras?.[0]?.id ?? null
   const noCameras = cameras !== undefined && cameras.length === 0
+  const camera = cameras?.find((c) => c.id === cameraId)
+  const connection = camera && cameraConnection(camera)
+  // Pasif ya da çevrimdışı kamerada görüntü yok: çizim yapılamaz (bkz. CameraTile).
+  const streamable = connection === 'online' || connection === 'unknown'
+  const cameraZones = zones.data?.filter((zone) => zone.camera_id === cameraId) ?? []
+
+  function resetDrawing() {
+    setPoints([])
+    setCompleted(false)
+    setPolygonError(false)
+  }
 
   function submit() {
     const trimmed = name.trim()
@@ -42,11 +52,16 @@ export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
       return
     }
     if (cameraId === null || create.isPending) return
+    if (!completed) {
+      setPolygonError(true)
+      return
+    }
     create.mutate(
-      { name: trimmed, camera_id: cameraId, rule_type: rule, polygon: FULL_FRAME_POLYGON },
+      { name: trimmed, camera_id: cameraId, rule_type: rule, polygon: points },
       {
         onSuccess: () => {
           setName('')
+          resetDrawing()
           nameRef.current?.focus()
         },
       },
@@ -57,9 +72,11 @@ export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
     ? 'Bölge adını girin.'
     : noCameras
       ? 'Bölge eklemek için önce kamera ekleyin.'
-      : create.isError
-        ? `Bölge eklenemedi: ${create.error.message}`
-        : null
+      : polygonError
+        ? 'Bölgeyi kamera görüntüsü üzerinde çizin (en az 3 nokta, sonra "Tamamla").'
+        : create.isError
+          ? `Bölge eklenemedi: ${create.error.message}`
+          : null
 
   return (
     <form
@@ -87,7 +104,11 @@ export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
       />
       <select
         value={cameraId ?? ''}
-        onChange={(e) => setPickedCamera(Number(e.target.value))}
+        onChange={(e) => {
+          setPickedCamera(Number(e.target.value))
+          // Çizim bir kameranın karesine göre yapılır: kamera değişince baştan.
+          resetDrawing()
+        }}
         aria-label="Kamera"
         disabled={!cameras || noCameras}
         className={inputClass('md', 'min-w-0')}
@@ -118,6 +139,30 @@ export function ZoneAddForm({ cameras }: { cameras: Camera[] | undefined }) {
       >
         {create.isPending ? 'Ekleniyor…' : 'Ekle'}
       </Button>
+
+      {cameraId !== null && (
+        <div className="sm:col-span-4">
+          <ZonePolygonEditor
+            key={cameraId}
+            cameraId={cameraId}
+            streamable={streamable}
+            zones={cameraZones}
+            points={points}
+            completed={completed}
+            onAddPoint={(point) => {
+              setPoints((prev) => [...prev, point])
+              setPolygonError(false)
+            }}
+            onComplete={() => {
+              setCompleted(true)
+              setPolygonError(false)
+            }}
+            onUndo={() => setPoints((prev) => prev.slice(0, -1))}
+            onReset={resetDrawing}
+          />
+        </div>
+      )}
+
       {message && (
         <p id={errorId} role="alert" className={`${inlineErrorClass} sm:col-span-4`}>
           {message}

@@ -22,7 +22,8 @@ export function AssistantMessageItem({ message, onApprove, onDismiss }: Assistan
       )}
     >
       <span className="sr-only">{fromUser ? 'Siz: ' : 'Asistan: '}</span>
-      {message.text}
+      {/* Model yanıtı satır sonlu gelir (madde listesi, paragraf): satırlar korunur. */}
+      <span className="whitespace-pre-line">{message.text}</span>
       {message.proposals.map((proposal, index) => (
         <ProposalControls
           key={index}
