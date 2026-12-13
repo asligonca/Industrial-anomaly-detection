@@ -85,6 +85,38 @@ Tracker kişiyi kaybedip yeni `track_id` verirse (ışık, buhar, bir şeyin ark
 kaybolan kişinin yerinde `dedup_s` saniye içinde çıkan yeni ihlal aynı kişi sayılır ve
 tekrar gönderilmez. O anda hâlâ görünen bir kişinin yanındaki ikinci kişi ayrıca raporlanır.
 
+## Yasaklı bölge
+
+`zones.enabled: true` olunca, panelde `restricted` (yasaklı) türünde bölgesi olan kameralarda
+kişiler ayrıca hazır bir modelle (`yolo11s.pt`, COCO "person" sınıfı) bulunur. Kişinin **ayak
+noktası** (kutunun alt ortası) bölge çokgeninin içindeyse kişi bölgede sayılır; kafanın değil,
+basılan yerin önemli olduğu için.
+
+- Kural baretteki ile aynı: kişi son `window_frames` görünümünün en az `min_hits` tanesinde
+  bölgedeyse ihlal kesinleşir, o kişi o bölge için bir kez raporlanır. Sınırda bir anlık
+  geçişler ve kimlik değişimleri olay üretmez.
+- Olay: `type: restricted_zone`, `zone_id` bölgenin id'si, `bbox` kişinin kutusu.
+- Bölgeler backend'den (`GET /api/internal/cameras` cevabındaki `zones`) `refresh_s` saniyede bir
+  yenilenir; panelde eklenen ya da silinen bölge bu sürede devreye girer. Backend'e ulaşılamazsa
+  eldeki bölgelerle devam edilir. Test için `source: config` ile bölgeler yapılandırmadan da verilebilir.
+- Kişi modeli yalnızca yasaklı bölgesi olan kamerada yüklenir ve çalışır; bölgesi olmayan kamera
+  hız kaybetmez. Kişi modeli `person_stride` karede bir çalışır (varsayılan 2): kişiler kafa kutusu
+  kadar hızlı değişmez, arada son kutular kullanılır. Aynı koşulda 1'e göre bölgeli kamerada %25-30 hız.
+- Darboğaz çoğunlukla işlemcidir (model çağrısı, takip, kare hazırlama), ekran kartı değil
+  (ölçümde ekran kartı %4–11 kullanımda).
+- Dizüstü bilgisayar pildeyken işlemci ve ekran kartı kısılır, FPS birkaç kat düşer. Demo ve ölçüm
+  şarjda yapılmalı. RTX 4060 Laptop, 3 video kamera, 2'sinde yasaklı bölge, `person_stride: 2`:
+
+  | | Bölgesiz kamera | Bölgeli kamera | Tek model çağrısı |
+  |---|---|---|---|
+  | Şarjda | 20–26 FPS | 13–18 FPS | ~10 ms |
+  | Pilde | ~6 FPS | ~3–4 FPS | ~70 ms |
+
+  Kural 15 görünümün 10'unda kesinleştiği için 13 FPS'te bile ihlal ~1 sn içinde düşer.
+- Canlı görüntüde yasaklı alan yarı saydam kırmızı; bölgedeki kişi turuncu sayaçla
+  (`bolgede 6/10`), kesinleşince kırmızı `YASAK BOLGE` ile, bölge dışındaki kişi ince gri çizilir.
+- Herkes ihlal sayılır: dedektör kişinin kim olduğunu bilmez (yetkili personel ayrımı yok).
+
 ## Gönderilen olay
 
 `multipart/form-data`, başlık `X-API-Key`:

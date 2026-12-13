@@ -193,6 +193,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "fps": round(s.fps, 1),
                     "frames_processed": s.frames_processed,
                     "events_sent": s.events_sent,
+                    "restricted_zones": len(getattr(getattr(s, "zone_monitor", None),
+                                                    "zones", [])),
                 }
                 for cid, s in sorted(self.server_ref.sources.items())
             ]

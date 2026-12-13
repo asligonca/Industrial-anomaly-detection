@@ -16,8 +16,12 @@ from .events import ViolationEvent
 from .sinks import _QueuedSink
 from .stream import FrameHub
 from .violation import Detection, ViolationTracker
+from .zones import EVENT_TYPE as ZONE_EVENT_TYPE
+from .zones import ZoneMonitor, ZoneSource, foot_point
 
 log = logging.getLogger(__name__)
+
+_COCO_PERSON = 0
 
 
 def encode_snapshot(frame: np.ndarray, max_width: int, quality: int) -> bytes | None:
@@ -32,6 +36,7 @@ def encode_snapshot(frame: np.ndarray, max_width: int, quality: int) -> bytes | 
 
 # BGR renkler
 _GREEN, _ORANGE, _RED, _WHITE = (60, 180, 60), (0, 165, 255), (0, 0, 255), (255, 255, 255)
+_GRAY = (170, 170, 170)
 
 
 def _label(img: np.ndarray, text: str, x: int, y: int, color, scale: float = 0.6) -> None:
@@ -43,18 +48,68 @@ def _label(img: np.ndarray, text: str, x: int, y: int, color, scale: float = 0.6
                 cv2.LINE_AA)
 
 
+_ASCII = str.maketrans("çğıöşüÇĞİÖŞÜâîû", "cgiosuCGIOSUaiu")
+
+
+def _ascii(text: str) -> str:
+    """OpenCV'nin yazı tipi Türkçe harfleri basamıyor ('?' çıkar)."""
+    return text.translate(_ASCII).encode("ascii", "replace").decode()
+
+
+def _draw_zones(img: np.ndarray, monitor: ZoneMonitor) -> None:
+    """Yasaklı bölgeler: yarı saydam kırmızı alan, kenar çizgisi ve adı."""
+    ih, iw = img.shape[:2]
+    polys = [np.array([[int(x * iw), int(y * ih)] for x, y in z.polygon], np.int32)
+             for z in monitor.zones]
+    overlay = img.copy()
+    for p in polys:
+        cv2.fillPoly(overlay, [p], _RED)
+    cv2.addWeighted(overlay, 0.18, img, 0.82, 0, dst=img)
+    for z, p in zip(monitor.zones, polys):
+        cv2.polylines(img, [p], True, _RED, 2, cv2.LINE_AA)
+        x, y = p[:, 0].min(), p[:, 1].min()
+        _label(img, f"YASAK: {_ascii(z.name)}", int(x) + 2, int(y) + 22, (0, 0, 160), 0.5)
+
+
+def _draw_persons(img: np.ndarray, persons: list[Detection], monitor: ZoneMonitor) -> None:
+    """Kişiler: bölge dışında ince gri; bölgedeyse turuncu sayaç, kesinleşince kırmızı."""
+    ih, iw = img.shape[:2]
+    for d in persons:
+        x1, y1, x2, y2 = (int(d.bbox[0] * iw), int(d.bbox[1] * ih),
+                          int(d.bbox[2] * iw), int(d.bbox[3] * ih))
+        zone, reported, hits = monitor.status(d.track_id)
+        fxn, fyn = foot_point(d.bbox)
+        fx, fy = int(fxn * iw), int(fyn * ih)
+        if zone is None or (hits == 0 and not reported):
+            cv2.rectangle(img, (x1, y1), (x2, y2), _GRAY, 1)
+            continue
+        color = _RED if reported else _ORANGE
+        text = (f"#{d.track_id} YASAK BOLGE" if reported
+                else f"#{d.track_id} bolgede {hits}/{monitor.min_hits}")
+        cv2.rectangle(img, (x1, y1), (x2, y2), color, 3 if reported else 2)
+        cv2.circle(img, (fx, fy), 5, color, -1)
+        # Kutunun altına; karenin dibindeyse kutunun içine, alt kenara.
+        _label(img, text, x1, y2 + 22 if y2 + 22 < ih else y2 - 6, color, 0.55)
+
+
 def draw_view(frame: np.ndarray, detections: list[Detection], tracker: ViolationTracker,
               violation_classes: dict[str, str], min_hits: int, header: str,
-              max_width: int = 1280) -> np.ndarray:
-    """--show penceresi için kareyi çizer.
+              max_width: int = 1280, persons: list[Detection] | None = None,
+              zone_monitor: ZoneMonitor | None = None) -> np.ndarray:
+    """--show penceresi ve canlı akış için kareyi çizer.
 
     Yeşil: baretli. Turuncu: baretsiz görüldü, henüz kesinleşmedi (hits/min_hits).
-    Kırmızı: ihlal kesinleşti, olay gönderildi.
+    Kırmızı: ihlal kesinleşti, olay gönderildi. Yasaklı bölgeler kırmızı alanla,
+    bölgedeki kişiler ayak noktasıyla gösterilir.
     """
     h, w = frame.shape[:2]
     scale = min(1.0, max_width / w)
     img = cv2.resize(frame, (int(w * scale), int(h * scale))) if scale < 1 else frame.copy()
     ih, iw = img.shape[:2]
+
+    if zone_monitor is not None and zone_monitor.active:
+        _draw_zones(img, zone_monitor)
+        _draw_persons(img, persons or [], zone_monitor)
 
     for d in detections:
         x1, y1, x2, y2 = (int(d.bbox[0] * iw), int(d.bbox[1] * ih),
@@ -87,7 +142,8 @@ def _open(source: str) -> cv2.VideoCapture:
 
 class CameraWorker(threading.Thread):
     def __init__(self, cam: CameraConfig, cfg: AppConfig, sink: _QueuedSink,
-                 stop_event: threading.Event, show: bool = False):
+                 stop_event: threading.Event, show: bool = False,
+                 zone_source: ZoneSource | None = None):
         super().__init__(name=f"camera-{cam.camera_id}", daemon=True)
         self.cam = cam
         self.cfg = cfg
@@ -121,6 +177,18 @@ class CameraWorker(threading.Thread):
             dedup_s=v.dedup_s,
             dedup_radius=v.dedup_radius,
         )
+
+        # Yasaklı bölge: kişi modeli yalnızca bu kamerada yasaklı bölge varken yüklenir
+        # ve çalışır; bölgesi olmayan kamera hız kaybetmez.
+        self.zone_source = zone_source
+        self._zones_version = -1
+        self.zone_monitor = ZoneMonitor(
+            window_frames=v.window_frames, min_hits=v.min_hits,
+            forget_after_s=v.forget_after_s, dedup_s=v.dedup_s, dedup_radius=v.dedup_radius,
+        )
+        self.person_model: YOLO | None = None
+        self._person_tick = 0
+        self._persons: list[Detection] = []
 
     @property
     def camera_id(self) -> int:
@@ -178,6 +246,7 @@ class CameraWorker(threading.Thread):
                     continue
 
                 detections = self._process(frame)
+                persons = self._process_zones(frame)
                 self.frames_processed += 1
                 stats_frames += 1
                 fps_frames += 1
@@ -193,6 +262,7 @@ class CameraWorker(threading.Thread):
                         header=f"Kamera {self.cam.camera_id} | {self.fps:.1f} FPS | "
                                f"olay {self.events_sent}",
                         max_width=1280 if self.show else self.cfg.stream.max_width,
+                        persons=persons, zone_monitor=self.zone_monitor,
                     )
                     if self.show:
                         with self._view_lock:
@@ -253,3 +323,66 @@ class CameraWorker(threading.Thread):
             self.sink.submit(event, snap)
             self.events_sent += 1
         return detections
+
+    # ------------------------------------------------------------ yasaklı bölge
+
+    def _sync_zones(self) -> None:
+        src = self.zone_source
+        if src is None or src.version == self._zones_version:
+            return
+        self._zones_version = src.version
+        self.zone_monitor.set_zones(src.zones_for(self.cam.camera_id))
+        if self.zone_monitor.active and self.person_model is None:
+            log.info("Kamera %s: %d yasaklı bölge, kişi modeli yükleniyor (%s)",
+                     self.cam.camera_id, len(self.zone_monitor.zones),
+                     self.cfg.zones.person_weights)
+            self.person_model = YOLO(self.cfg.zones.person_weights)
+
+    def _process_zones(self, frame: np.ndarray) -> list[Detection]:
+        """Yasaklı bölge varsa kişileri bulur, bölge ihlallerini olaya çevirir."""
+        self._sync_zones()
+        if not self.zone_monitor.active or self.person_model is None:
+            self._persons = []
+            return []
+        m, z = self.cfg.model, self.cfg.zones
+        # Kişiler kafa kutusu kadar hızlı değişmez: her N karede bir bakmak yeterli.
+        # Aradaki karelerde son kutular çizilir, ihlal sayacı ilerlemez.
+        self._person_tick += 1
+        if (self._person_tick - 1) % z.person_stride:
+            return self._persons
+        result = self.person_model.track(
+            frame, persist=True, tracker=m.tracker, imgsz=z.person_imgsz,
+            conf=z.person_conf, iou=m.iou, device=m.device, classes=[_COCO_PERSON],
+            verbose=False,
+        )[0]
+
+        persons = []
+        boxes = result.boxes
+        if boxes is not None and len(boxes):
+            ids = boxes.id.int().tolist() if boxes.id is not None else [None] * len(boxes)
+            for tid, conf, xyxyn in zip(ids, boxes.conf.tolist(), boxes.xyxyn.tolist()):
+                persons.append(Detection(
+                    track_id=tid, class_name="person", confidence=float(conf),
+                    bbox=tuple(min(max(v, 0.0), 1.0) for v in xyxyn),
+                ))
+
+        for zone, v in self.zone_monitor.update(persons, time.monotonic()):
+            snap = None
+            if self.cfg.snapshot.enabled:
+                snap = encode_snapshot(frame, self.cfg.snapshot.max_width,
+                                       self.cfg.snapshot.jpeg_quality)
+            event = ViolationEvent(
+                camera_id=self.cam.camera_id,
+                type=ZONE_EVENT_TYPE,
+                confidence=v.confidence,
+                bbox=list(v.bbox),
+                track_id=v.track_id,
+                model_version=f"{m.version}+{Path(z.person_weights).stem}",
+                zone_id=zone.id,
+            )
+            log.info("Kamera %s: kişi #%s yasaklı bölgede (%s)", self.cam.camera_id,
+                     v.track_id, zone.name)
+            self.sink.submit(event, snap)
+            self.events_sent += 1
+        self._persons = persons
+        return persons

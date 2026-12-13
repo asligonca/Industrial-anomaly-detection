@@ -114,7 +114,8 @@ def test_health_lists_cameras(server_factory):
     _, _, base = server_factory()
     body = requests.get(f"{base}/health", timeout=5).json()
     assert body == {"cameras": [{"camera_id": 1, "online": True, "fps": 12.5,
-                                 "frames_processed": 100, "events_sent": 2}]}
+                                 "frames_processed": 100, "events_sent": 2,
+                                 "restricted_zones": 0}]}
 
 
 def test_api_key_required_when_set(server_factory):
