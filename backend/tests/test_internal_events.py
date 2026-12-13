@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import AnomalyEvent, AuditLog
+from app.models import AnomalyEvent, AuditLog, Zone
 from app.services.ingest import MAX_SNAPSHOT_BYTES
 
 API_KEY = "test-internal-anahtari"
@@ -322,5 +322,121 @@ def test_internal_cameras_active_only_with_password(anon_client, client, camera,
             "id": camera["id"],
             "stream_url": "rtsp://admin:gizli123@10.0.1.11/stream",
             "is_active": True,
+            "zones": [],
         }
     ]
+
+
+def make_zone(client: TestClient, camera_id: int, name: str, rule_type: str = "restricted", polygon=None) -> dict:
+    response = client.post(
+        "/api/zones",
+        json={
+            "camera_id": camera_id,
+            "name": name,
+            "rule_type": rule_type,
+            "polygon": polygon or [[0.1, 0.2], [0.6, 0.2], [0.6, 0.9]],
+        },
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def internal_cameras(anon_client: TestClient) -> list[dict]:
+    response = anon_client.get("/api/internal/cameras", headers={"X-API-Key": API_KEY})
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_internal_cameras_only_active_zones_by_id(anon_client, client, camera):
+    first = make_zone(client, camera["id"], "A")
+    second = make_zone(client, camera["id"], "B")
+    third = make_zone(client, camera["id"], "C")
+    assert client.delete(f"/api/zones/{second['id']}").status_code == 204
+
+    body = internal_cameras(anon_client)
+
+    assert [zone["id"] for zone in body[0]["zones"]] == [first["id"], third["id"]]
+    assert [zone["name"] for zone in body[0]["zones"]] == ["A", "C"]
+
+
+def test_internal_cameras_without_zones_empty_list(anon_client, camera, second_camera, client):
+    make_zone(client, second_camera["id"], "Rampa")
+
+    body = internal_cameras(anon_client)
+
+    by_id = {item["id"]: item for item in body}
+    assert by_id[camera["id"]]["zones"] == []
+    assert len(by_id[second_camera["id"]]["zones"]) == 1
+
+
+def test_internal_cameras_mixed_rule_types_as_strings(anon_client, client, camera):
+    make_zone(client, camera["id"], "Yasak", "restricted")
+    make_zone(client, camera["id"], "Baret", "ppe_helmet")
+
+    zones = internal_cameras(anon_client)[0]["zones"]
+
+    assert [zone["rule_type"] for zone in zones] == ["restricted", "ppe_helmet"]
+    assert all(type(zone["rule_type"]) is str for zone in zones)
+    assert set(zones[0]) == {"id", "name", "polygon", "rule_type"}
+
+
+def test_internal_cameras_polygon_unchanged(anon_client, client, camera):
+    polygon = [[0.125, 0.25], [0.5, 0.0], [1, 0.75], [0.0, 1.0]]
+    make_zone(client, camera["id"], "Şekil", polygon=polygon)
+
+    assert internal_cameras(anon_client)[0]["zones"][0]["polygon"] == polygon
+
+
+def test_internal_cameras_deleted_zone_disappears(anon_client, client, camera):
+    zone = make_zone(client, camera["id"], "Geçici")
+    assert len(internal_cameras(anon_client)[0]["zones"]) == 1
+
+    assert client.delete(f"/api/zones/{zone['id']}").status_code == 204
+
+    assert internal_cameras(anon_client)[0]["zones"] == []
+
+
+def test_internal_cameras_zone_moved_to_other_camera(
+    anon_client, client, camera, second_camera, db_session
+):
+    zone = make_zone(client, camera["id"], "Taşınan")
+
+    db_session.get(Zone, zone["id"]).camera_id = second_camera["id"]
+    db_session.commit()
+
+    by_id = {item["id"]: item for item in internal_cameras(anon_client)}
+    assert by_id[camera["id"]]["zones"] == []
+    assert [z["id"] for z in by_id[second_camera["id"]]["zones"]] == [zone["id"]]
+
+
+def test_internal_cameras_keeps_inactive_zone_data(anon_client, client, camera, db_session):
+    zone = make_zone(client, camera["id"], "Pasif")
+    make_zone(client, camera["id"], "Aktif")
+    assert client.delete(f"/api/zones/{zone['id']}").status_code == 204
+
+    internal_cameras(anon_client)
+    internal_cameras(anon_client)
+
+    db_session.expire_all()
+    stored = db_session.get(Zone, zone["id"])
+    assert stored.is_active is False
+    assert stored.camera_id == camera["id"]
+
+
+def test_internal_cameras_inactive_camera_and_no_key(anon_client, client, camera, second_camera):
+    make_zone(client, second_camera["id"], "Rampa")
+    client.patch(f"/api/cameras/{second_camera['id']}", json={"is_active": False})
+
+    body = internal_cameras(anon_client)
+
+    assert [item["id"] for item in body] == [camera["id"]]
+    assert anon_client.get("/api/internal/cameras").status_code == 401
+
+
+def test_internal_event_still_accepted_for_inactive_zone(anon_client, client, camera):
+    zone = make_zone(client, camera["id"], "Silinecek")
+    client.delete(f"/api/zones/{zone['id']}")
+
+    response = post_event(anon_client, event_data(camera["id"], zone_id=zone["id"]))
+
+    assert response.status_code == 201
