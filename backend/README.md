@@ -109,6 +109,9 @@ Sıra: backend, dedektör, frontend. Anahtarların eşleşmesi gerekir:
   `VITE_API_URL=http://localhost:8000/api` olmalıdır.
 - Backend'in dedektör adresinde **`127.0.0.1`** kullanın, `localhost` değil: Windows `localhost`'u önce IPv6 (`::1`) ile dener ve
   her bağlantı yaklaşık 2 sn gecikir (ölçüm: 2065 ms → 8 ms).
+- `GET /api/internal/cameras` yalnızca aktif kameraları döner; her kamerada `zones` (aktif bölgeler, id sırasıyla,
+  `id`, `name`, `polygon` 0–1 normalize `[x, y]`, `rule_type`) bulunur, bölgesi yoksa `[]`. Dedektör bunu 30 sn'de bir çeker:
+  silinen bölgeye bu sürede gelen olay yine kabul edilir.
 - Dedektör kurulumu için `detector/README.md`'ye bakın.
 
 ## Uçlar
@@ -122,7 +125,7 @@ Hepsi `/api` önekiyle başlar (WebSocket hariç). Parametreler, örnekler ve ya
 | Bölgeler | `GET/POST /api/zones`, `DELETE /zones/{id}` |
 | Kullanıcılar, denetim | `GET/POST /api/users`, `GET /api/audit-logs` (yalnızca admin) |
 | Asistan | `POST /api/assistant/query`, `GET /api/agents/status` |
-| Dedektör | `POST /api/internal/events`, `GET /api/internal/cameras` (`X-API-Key` ile) |
+| Dedektör | `POST /api/internal/events`, `GET /api/internal/cameras` (`X-API-Key` ile; her kamerada aktif `zones`) |
 | Canlı alarm | `WS /ws/alarms?token=<JWT>` (`/api` öneksiz) |
 | Sağlık | `GET /health` |
 

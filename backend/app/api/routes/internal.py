@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DbSession, InternalKey
-from app.models import AnomalyEvent, Camera
-from app.schemas.camera import InternalCameraRead
+from app.models import AnomalyEvent, Camera, Zone
+from app.schemas.camera import InternalCameraRead, InternalZoneRead
 from app.schemas.event import EventRead
 from app.services.alarms import alarm_broadcaster
 from app.services.ingest import ingest_event, parse_event_data
@@ -81,5 +81,29 @@ def receive_event(
 def list_internal_cameras(db: DbSession):
     """Yalnızca aktif kameralar, id sırasıyla. `stream_url` parolası **açık** döner:
     bu uç yalnızca dedektör içindir, anahtarla korunur ve panelde kullanılmaz.
+
+    Her kamerada `zones` bulunur: kameranın yalnızca aktif bölgeleri, id sırasıyla
+    (`id`, `name`, `polygon` 0–1 normalize `[x, y]`, `rule_type`); bölgesi yoksa boş liste.
+    `rule_type`'a göre süzme yapılmaz, dedektör yasaklı bölge dışındakileri kendisi yok sayar.
+    Toplam 2 sorgu çalışır. Dedektör listeyi 30 sn'de bir çeker; silinen bölgeye bu sürede
+    gelen olay yine kabul edilir.
     """
-    return db.scalars(select(Camera).where(Camera.is_active).order_by(Camera.id)).all()
+    cameras = db.scalars(select(Camera).where(Camera.is_active).order_by(Camera.id)).all()
+    zones_by_camera: dict[int, list[InternalZoneRead]] = {camera.id: [] for camera in cameras}
+    if cameras:
+        zones = db.scalars(
+            select(Zone)
+            .where(Zone.is_active, Zone.camera_id.in_(zones_by_camera))
+            .order_by(Zone.id)
+        ).all()
+        for zone in zones:
+            zones_by_camera[zone.camera_id].append(InternalZoneRead.model_validate(zone))
+    return [
+        InternalCameraRead(
+            id=camera.id,
+            stream_url=camera.stream_url,
+            is_active=camera.is_active,
+            zones=zones_by_camera[camera.id],
+        )
+        for camera in cameras
+    ]

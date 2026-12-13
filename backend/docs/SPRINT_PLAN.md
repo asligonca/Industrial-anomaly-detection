@@ -113,7 +113,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] Tekrar gönderim: `anomaly_events.event_id` (String(36), unique); aynı `event_id` yeniden gelirse yeni kayıt açılmaz, 200 + mevcut olay
 - [x] Kare görüntüsü `MEDIA_DIR/snapshots/`'a rastgele adla (yalnızca JPEG, en fazla 5 MB, aşarsa 413), DB'de sadece göreli yol; yazılamazsa olay görüntüsüz kaydedilir
 - [x] Tekrar alarm bastırma: aynı `camera_id` + `track_id` + `type` için `DUPLICATE_WINDOW_SECONDS` (30) içinde yeni kayıt açma, 200 + mevcut olay; `track_id` null ise bastırma yok
-- [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye)
+- [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active, zones}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye); `zones` = kameranın aktif bölgeleri id sırasıyla `[{id, name, polygon, rule_type}]` (bölgesi yoksa `[]`, `rule_type` süzülmez; dedektör #53 30 sn'de bir çeker)
 - [x] `WS /ws/alarms?token=<JWT>`: mesaj `{"type": "event.created" | "event.updated", "data": AnomalyEvent}` (`EventRead`)
   - `event.created` yalnızca yeni olayda (201), `event.updated` durum değişince; ikisi de commit'ten sonra, geri alınan işlemde mesaj yok
   - Token yok/geçersiz/kullanıcı pasif → bağlantı kabul edilip 1008 ile kapanır; token'ın `exp` anında da 1008

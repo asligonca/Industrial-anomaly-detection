@@ -3,6 +3,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+from app.models.enums import ZoneRuleType
 from app.schemas.common import UtcDateTime
 
 CameraName = Annotated[str, Field(min_length=1, max_length=100)]
@@ -91,11 +92,59 @@ class CameraListItem(CameraRead):
     )
 
 
+class InternalZoneRead(BaseModel):
+    """`GET /api/internal/cameras` içindeki aktif bölge. Dedektörün yasaklı bölge kontrolü içindir."""
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": 7,
+                "name": "Pres Alanı",
+                "polygon": [[0.1, 0.2], [0.6, 0.2], [0.6, 0.9], [0.1, 0.9]],
+                "rule_type": "restricted",
+            }
+        },
+    )
+
+    id: int
+    name: str
+    polygon: list[list[float]] = Field(description="[[x, y], ...], 0–1 normalize, veritabanındaki gibi")
+    rule_type: ZoneRuleType
+
+
 class InternalCameraRead(BaseModel):
     """`GET /api/internal/cameras` öğesi. Dedektör bağlanabilsin diye `stream_url` maskelenmez."""
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra={
+            "example": {
+                "id": 1,
+                "stream_url": "rtsp://admin:gizli123@10.0.1.11/stream",
+                "is_active": True,
+                "zones": [
+                    {
+                        "id": 7,
+                        "name": "Pres Alanı",
+                        "polygon": [[0.1, 0.2], [0.6, 0.2], [0.6, 0.9], [0.1, 0.9]],
+                        "rule_type": "restricted",
+                    },
+                    {
+                        "id": 9,
+                        "name": "Rampa",
+                        "polygon": [[0, 0], [1, 0], [1, 1]],
+                        "rule_type": "ppe_helmet",
+                    },
+                ],
+            }
+        },
+    )
 
     id: int
     stream_url: str | None
     is_active: bool
+    zones: list[InternalZoneRead] = Field(
+        default_factory=list,
+        description="Kameranın aktif bölgeleri, id sırasıyla; bölgesi yoksa boş liste",
+    )
