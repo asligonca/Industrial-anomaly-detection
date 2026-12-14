@@ -23,6 +23,7 @@ cameras:
     source: videos/test.mp4         # RTSP örneği: rtsp://kullanici:sifre@192.168.1.20:554/stream1
     vid_stride: 1                   # yüksek FPS'li kamerada 2-3 yapılabilir
     loop: false
+    checks: [helmet]                # [helmet, vest] ile yelek de denetlenir (README: Yelek)
 
 sink:
   type: jsonl                       # backend hazır olunca: http
@@ -60,3 +61,10 @@ zones:                              # yasaklı bölge ihlali (kişinin ayakları
   # definitions:
   #   - {id: 4, camera_id: 3, name: "Server odası", rule_type: restricted,
   #      polygon: [[0.55, 0.3], [0.9, 0.3], [0.9, 0.85], [0.55, 0.85]]}
+
+vest:                               # yelek: yalnızca checks'inde vest olan kameralarda çalışır
+  weights: weights/vest.pt          # Drive: BaretProjesi/training_runs/vest_yolo11s_v1/weights/best.pt
+  version: yolo11s-vest-v1
+  conf: 0.25
+  min_person_height: 0.12           # kare yüksekliğine göre; daha küçük (uzak) kişiye karar verilmez
+  # kişi modeli ve ayarları zones.person_* alanlarından gelir (zones kapalı olsa da)
