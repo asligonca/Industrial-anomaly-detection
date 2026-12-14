@@ -15,6 +15,8 @@ from .config import AppConfig, CameraConfig
 from .events import ViolationEvent
 from .sinks import _QueuedSink
 from .stream import FrameHub
+from .vest import EVENT_TYPE as VEST_EVENT_TYPE
+from .vest import VestMonitor
 from .violation import Detection, ViolationTracker
 from .zones import EVENT_TYPE as ZONE_EVENT_TYPE
 from .zones import ZoneMonitor, ZoneSource, foot_point
@@ -71,31 +73,49 @@ def _draw_zones(img: np.ndarray, monitor: ZoneMonitor) -> None:
         _label(img, f"YASAK: {_ascii(z.name)}", int(x) + 2, int(y) + 22, (0, 0, 160), 0.5)
 
 
-def _draw_persons(img: np.ndarray, persons: list[Detection], monitor: ZoneMonitor) -> None:
-    """Kişiler: bölge dışında ince gri; bölgedeyse turuncu sayaç, kesinleşince kırmızı."""
+def _draw_persons(img: np.ndarray, persons: list[Detection], monitor: ZoneMonitor | None,
+                  vest: VestMonitor | None = None) -> None:
+    """Kişiler: sorun yoksa ince gri (yelekliyse yeşil); bölgede ya da yeleksizse
+    turuncu sayaç, kesinleşince kırmızı."""
     ih, iw = img.shape[:2]
+    zones_on = monitor is not None and monitor.active
     for d in persons:
         x1, y1, x2, y2 = (int(d.bbox[0] * iw), int(d.bbox[1] * ih),
                           int(d.bbox[2] * iw), int(d.bbox[3] * ih))
-        zone, reported, hits = monitor.status(d.track_id)
-        fxn, fyn = foot_point(d.bbox)
-        fx, fy = int(fxn * iw), int(fyn * ih)
-        if zone is None or (hits == 0 and not reported):
-            cv2.rectangle(img, (x1, y1), (x2, y2), _GRAY, 1)
+        texts, worst = [], 0                       # 0: sorun yok, 1: sayılıyor, 2: kesinleşti
+        if zones_on:
+            zone, reported, hits = monitor.status(d.track_id)
+            if zone is not None and (hits or reported):
+                texts.append("YASAK BOLGE" if reported else f"bolgede {hits}/{monitor.min_hits}")
+                worst = max(worst, 2 if reported else 1)
+                fxn, fyn = foot_point(d.bbox)
+                cv2.circle(img, (int(fxn * iw), int(fyn * ih)), 5,
+                           _RED if reported else _ORANGE, -1)
+        has_vest = None
+        if vest is not None:
+            has_vest, reported, hits = vest.status(d.track_id)
+            if reported:
+                texts.append("YELEK YOK")
+                worst = 2
+            elif has_vest is False and hits:
+                texts.append(f"yeleksiz {hits}/{vest.min_hits}")
+                worst = max(worst, 1)
+        if worst == 0:
+            cv2.rectangle(img, (x1, y1), (x2, y2), _GREEN if has_vest else _GRAY,
+                          2 if has_vest else 1)
             continue
-        color = _RED if reported else _ORANGE
-        text = (f"#{d.track_id} YASAK BOLGE" if reported
-                else f"#{d.track_id} bolgede {hits}/{monitor.min_hits}")
-        cv2.rectangle(img, (x1, y1), (x2, y2), color, 3 if reported else 2)
-        cv2.circle(img, (fx, fy), 5, color, -1)
+        color = _RED if worst == 2 else _ORANGE
+        cv2.rectangle(img, (x1, y1), (x2, y2), color, 3 if worst == 2 else 2)
         # Kutunun altına; karenin dibindeyse kutunun içine, alt kenara.
-        _label(img, text, x1, y2 + 22 if y2 + 22 < ih else y2 - 6, color, 0.55)
+        _label(img, f"#{d.track_id} " + " | ".join(texts), x1,
+               y2 + 22 if y2 + 22 < ih else y2 - 6, color, 0.55)
 
 
 def draw_view(frame: np.ndarray, detections: list[Detection], tracker: ViolationTracker,
               violation_classes: dict[str, str], min_hits: int, header: str,
               max_width: int = 1280, persons: list[Detection] | None = None,
-              zone_monitor: ZoneMonitor | None = None) -> np.ndarray:
+              zone_monitor: ZoneMonitor | None = None,
+              vest_monitor: VestMonitor | None = None) -> np.ndarray:
     """--show penceresi ve canlı akış için kareyi çizer.
 
     Yeşil: baretli. Turuncu: baretsiz görüldü, henüz kesinleşmedi (hits/min_hits).
@@ -109,7 +129,8 @@ def draw_view(frame: np.ndarray, detections: list[Detection], tracker: Violation
 
     if zone_monitor is not None and zone_monitor.active:
         _draw_zones(img, zone_monitor)
-        _draw_persons(img, persons or [], zone_monitor)
+    if (zone_monitor is not None and zone_monitor.active) or vest_monitor is not None:
+        _draw_persons(img, persons or [], zone_monitor, vest_monitor)
 
     for d in detections:
         x1, y1, x2, y2 = (int(d.bbox[0] * iw), int(d.bbox[1] * ih),
@@ -164,9 +185,11 @@ class CameraWorker(threading.Thread):
         self.hub = FrameHub()
 
         # Takip durumu modelin içinde tutulduğu için her kameranın
-        # kendi model nesnesi olmalı.
-        self.model = YOLO(cfg.model.weights)
-        self._check_classes()
+        # kendi model nesnesi olmalı. Baret kontrolü kapalı kamerada baret modeli yüklenmez.
+        self.helmet_on = "helmet" in cam.checks
+        self.model = YOLO(cfg.model.weights) if self.helmet_on else None
+        if self.model is not None:
+            self._check_classes()
 
         v = cfg.violation
         self.violations = ViolationTracker(
@@ -189,6 +212,23 @@ class CameraWorker(threading.Thread):
         self.person_model: YOLO | None = None
         self._person_tick = 0
         self._persons: list[Detection] = []
+
+        # Yelek: kişi modeli + yelek modeli; kişinin gövdesinde yelek kutusu yoksa ihlal.
+        self.vest_model: YOLO | None = None
+        self.vest_monitor: VestMonitor | None = None
+        if "vest" in cam.checks:
+            vc = cfg.vest
+            self.vest_model = YOLO(vc.weights)
+            if vc.vest_class not in self.vest_model.names.values():
+                raise ValueError(f"Yelek modelinde '{vc.vest_class}' sınıfı yok. "
+                                 f"Sınıflar: {sorted(self.vest_model.names.values())}")
+            self._vest_cls = [k for k, n in self.vest_model.names.items() if n == vc.vest_class]
+            self.vest_monitor = VestMonitor(
+                window_frames=v.window_frames, min_hits=v.min_hits,
+                forget_after_s=v.forget_after_s, dedup_s=v.dedup_s,
+                dedup_radius=v.dedup_radius, min_person_height=vc.min_person_height,
+            )
+            self._load_person_model("yelek kontrolü")
 
     @property
     def camera_id(self) -> int:
@@ -245,8 +285,8 @@ class CameraWorker(threading.Thread):
                 if frame_idx % self.cam.vid_stride:
                     continue
 
-                detections = self._process(frame)
-                persons = self._process_zones(frame)
+                detections = self._process(frame) if self.helmet_on else []
+                persons = self._process_persons(frame)
                 self.frames_processed += 1
                 stats_frames += 1
                 fps_frames += 1
@@ -263,6 +303,7 @@ class CameraWorker(threading.Thread):
                                f"olay {self.events_sent}",
                         max_width=1280 if self.show else self.cfg.stream.max_width,
                         persons=persons, zone_monitor=self.zone_monitor,
+                        vest_monitor=self.vest_monitor,
                     )
                     if self.show:
                         with self._view_lock:
@@ -285,7 +326,8 @@ class CameraWorker(threading.Thread):
             log.info("Kamera %s durdu. İşlenen kare: %d, olay: %d, "
                      "kimlik değişimi yüzünden engellenen: %d",
                      self.cam.camera_id, self.frames_processed, self.events_sent,
-                     self.violations.suppressed)
+                     self.violations.suppressed
+                     + (self.vest_monitor.suppressed if self.vest_monitor else 0))
 
     def _process(self, frame: np.ndarray) -> list[Detection]:
         m = self.cfg.model
@@ -308,10 +350,6 @@ class CameraWorker(threading.Thread):
                 ))
 
         for v in self.violations.update(detections, time.monotonic()):
-            snap = None
-            if self.cfg.snapshot.enabled:
-                snap = encode_snapshot(frame, self.cfg.snapshot.max_width,
-                                       self.cfg.snapshot.jpeg_quality)
             event = ViolationEvent(
                 camera_id=self.cam.camera_id,
                 type=v.type,
@@ -320,8 +358,7 @@ class CameraWorker(threading.Thread):
                 track_id=v.track_id,
                 model_version=m.version,
             )
-            self.sink.submit(event, snap)
-            self.events_sent += 1
+            self._emit(frame, event)
         return detections
 
     # ------------------------------------------------------------ yasaklı bölge
@@ -332,16 +369,29 @@ class CameraWorker(threading.Thread):
             return
         self._zones_version = src.version
         self.zone_monitor.set_zones(src.zones_for(self.cam.camera_id))
-        if self.zone_monitor.active and self.person_model is None:
-            log.info("Kamera %s: %d yasaklı bölge, kişi modeli yükleniyor (%s)",
-                     self.cam.camera_id, len(self.zone_monitor.zones),
+        if self.zone_monitor.active:
+            self._load_person_model(f"{len(self.zone_monitor.zones)} yasaklı bölge")
+
+    def _load_person_model(self, reason: str) -> None:
+        if self.person_model is None:
+            log.info("Kamera %s: %s, kişi modeli yükleniyor (%s)", self.cam.camera_id, reason,
                      self.cfg.zones.person_weights)
             self.person_model = YOLO(self.cfg.zones.person_weights)
 
-    def _process_zones(self, frame: np.ndarray) -> list[Detection]:
-        """Yasaklı bölge varsa kişileri bulur, bölge ihlallerini olaya çevirir."""
+    def _emit(self, frame: np.ndarray, event: ViolationEvent) -> None:
+        snap = None
+        if self.cfg.snapshot.enabled:
+            snap = encode_snapshot(frame, self.cfg.snapshot.max_width,
+                                   self.cfg.snapshot.jpeg_quality)
+        self.sink.submit(event, snap)
+        self.events_sent += 1
+
+    def _process_persons(self, frame: np.ndarray) -> list[Detection]:
+        """Kişileri bulur (yasaklı bölge ya da yelek kontrolü varsa); bölge ve yelek
+        ihlallerini olaya çevirir. İkisi de yoksa kişi modeli hiç çalışmaz."""
         self._sync_zones()
-        if not self.zone_monitor.active or self.person_model is None:
+        zones_on = self.zone_monitor.active
+        if not (zones_on or self.vest_monitor) or self.person_model is None:
             self._persons = []
             return []
         m, z = self.cfg.model, self.cfg.zones
@@ -366,11 +416,8 @@ class CameraWorker(threading.Thread):
                     bbox=tuple(min(max(v, 0.0), 1.0) for v in xyxyn),
                 ))
 
-        for zone, v in self.zone_monitor.update(persons, time.monotonic()):
-            snap = None
-            if self.cfg.snapshot.enabled:
-                snap = encode_snapshot(frame, self.cfg.snapshot.max_width,
-                                       self.cfg.snapshot.jpeg_quality)
+        now = time.monotonic()
+        for zone, v in (self.zone_monitor.update(persons, now) if zones_on else []):
             event = ViolationEvent(
                 camera_id=self.cam.camera_id,
                 type=ZONE_EVENT_TYPE,
@@ -382,7 +429,33 @@ class CameraWorker(threading.Thread):
             )
             log.info("Kamera %s: kişi #%s yasaklı bölgede (%s)", self.cam.camera_id,
                      v.track_id, zone.name)
-            self.sink.submit(event, snap)
-            self.events_sent += 1
+            self._emit(frame, event)
+
+        if self.vest_monitor is not None:
+            self._process_vest(frame, persons, now)
         self._persons = persons
         return persons
+
+    def _process_vest(self, frame: np.ndarray, persons: list[Detection], now: float) -> None:
+        m, vc = self.cfg.model, self.cfg.vest
+        result = self.vest_model.predict(
+            frame, imgsz=vc.imgsz, conf=vc.conf, iou=m.iou, device=m.device,
+            classes=self._vest_cls, verbose=False,
+        )[0]
+        vests = []
+        boxes = result.boxes
+        if boxes is not None and len(boxes):
+            for conf, xyxyn in zip(boxes.conf.tolist(), boxes.xyxyn.tolist()):
+                vests.append(Detection(None, vc.vest_class, float(conf),
+                                       tuple(min(max(v, 0.0), 1.0) for v in xyxyn)))
+        for v in self.vest_monitor.update(persons, vests, now):
+            event = ViolationEvent(
+                camera_id=self.cam.camera_id,
+                type=VEST_EVENT_TYPE,
+                confidence=v.confidence,
+                bbox=list(v.bbox),
+                track_id=v.track_id,
+                model_version=f"{vc.version}+{Path(self.cfg.zones.person_weights).stem}",
+            )
+            log.info("Kamera %s: kişi #%s yeleksiz", self.cam.camera_id, v.track_id)
+            self._emit(frame, event)
