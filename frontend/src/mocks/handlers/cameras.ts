@@ -1,6 +1,6 @@
 import { cameraCode } from '@/lib/labels'
 import { mockCameraFrame } from '@/lib/mockCameraAssets'
-import type { Camera } from '@/types'
+import type { Camera, CameraCheck } from '@/types'
 import { bypass, http, HttpResponse } from 'msw'
 import { addAuditLog, cameraOnline, db, findCamera, nextId } from '../db'
 import {
@@ -32,7 +32,19 @@ const maskedUrlError = (value: string) =>
     value,
   )
 
-type EditableField = (typeof requiredTextFields)[number] | 'location' | 'is_active'
+type EditableField = (typeof requiredTextFields)[number] | 'location' | 'is_active' | 'checks'
+
+const validChecks: readonly unknown[] = ['helmet', 'vest'] satisfies CameraCheck[]
+
+/**
+ * Backend gibi (PR #57): boş olmayan `"helmet" | "vest"` dizisi; tekrarlar atılır, sıra baret,
+ * yelek. Boş, `null` ya da bilinmeyen değerde `undefined` (422).
+ */
+function readChecks(value: unknown): CameraCheck[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined
+  if (!value.every((v) => validChecks.includes(v))) return undefined
+  return (['helmet', 'vest'] as const).filter((c) => value.includes(c))
+}
 
 /** Backend gibi: boş konum `null` olarak saklanır. */
 const optionalText = (value: string) => value.trim() || null
@@ -89,6 +101,8 @@ export const cameraHandlers = [
         return errorResponse(422, 'name, area and stream_url are required')
       }
       if (streamUrl.includes(MASK)) return maskedUrlError(streamUrl)
+      const checks = 'checks' in body ? readChecks(body.checks) : ['helmet' as const]
+      if (!checks) return errorResponse(422, 'checks must be a non-empty list of helmet / vest')
       const id = nextId(db.cameras)
       const camera: Camera = {
         id,
@@ -98,6 +112,7 @@ export const cameraHandlers = [
         stream_url: streamUrl,
         is_active: typeof body.is_active === 'boolean' ? body.is_active : true,
         area,
+        checks,
         created_at: new Date().toISOString(),
       }
       db.cameras.push(camera)
@@ -118,6 +133,10 @@ export const cameraHandlers = [
       if (!body) return invalidBody()
       if ('is_active' in body && typeof body.is_active !== 'boolean') {
         return errorResponse(422, 'is_active must be a boolean')
+      }
+      const checks = 'checks' in body ? readChecks(body.checks) : undefined
+      if ('checks' in body && !checks) {
+        return errorResponse(422, 'checks must be a non-empty list of helmet / vest')
       }
       for (const field of requiredTextFields) {
         if (field in body && !nonEmptyString(body[field])) {
@@ -140,9 +159,13 @@ export const cameraHandlers = [
       if (typeof body.location === 'string') changes.location = optionalText(body.location)
       if (body.location === null) changes.location = null
       if (typeof body.is_active === 'boolean') changes.is_active = body.is_active
+      if (checks) changes.checks = checks
 
+      // Dizi (`checks`) değerle karşılaştırılır, diğerleri doğrudan.
+      const same = (a: unknown, b: unknown) =>
+        Array.isArray(a) && Array.isArray(b) ? a.join() === b.join() : a === b
       const changed = (Object.keys(changes) as EditableField[]).filter(
-        (field) => camera[field] !== changes[field],
+        (field) => !same(camera[field], changes[field]),
       )
       Object.assign(camera, Object.fromEntries(changed.map((field) => [field, changes[field]])))
 

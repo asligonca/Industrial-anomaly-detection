@@ -1,3 +1,6 @@
+/** Kamerada çalışan KKD kontrolü (dedektör PR #56). */
+export type CameraCheck = 'helmet' | 'vest'
+
 /** `cameras` tablosunun Read şeması. */
 export interface Camera {
   id: number
@@ -22,6 +25,11 @@ export interface Camera {
    * Okumak için `lib/cameraConnection`.
    */
   online?: boolean | null
+  /**
+   * Açık KKD kontrolleri (PR #57): en az biri, varsayılan `["helmet"]`. Backend tekrarları atar,
+   * sırayı sabitler (`helmet`, `vest`).
+   */
+  checks: CameraCheck[]
 }
 
 /** `POST /cameras` gövdesi. `location` boş, `is_active` verilmezse `true`. */
@@ -31,6 +39,8 @@ export interface CameraCreate {
   stream_url: string
   location?: string
   is_active?: boolean
+  /** Boş olamaz; verilmezse `["helmet"]`. */
+  checks?: CameraCheck[]
 }
 
 /** `PATCH /cameras/{id}`: gönderilmeyen alan değişmez (`stream_url` dahil). */

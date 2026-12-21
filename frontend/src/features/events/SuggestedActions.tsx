@@ -18,21 +18,21 @@ const actions: ActionDef[] = [
     title: 'Bölge sorumlusunu bilgilendir',
     description: () => 'Vardiya amiri · SMS ve uygulama bildirimi',
     button: 'Bildir',
-    doneLabel: 'Gönderildi',
+    doneLabel: 'İşaretlendi',
   },
   {
     key: 'announce',
     title: 'Sahaya sesli anons yap',
     description: (event) => `${cameraCode(event.camera_id)} hoparlörü · hazır metin`,
     button: 'Anons et',
-    doneLabel: 'Anons edildi',
+    doneLabel: 'İşaretlendi',
   },
   {
     key: 'lock',
     title: 'Bölge kapısını kilitle',
     description: () => 'Erişim kontrol sistemi · çıkış serbest',
     button: 'Kilitle',
-    doneLabel: 'Kilitlendi',
+    doneLabel: 'İşaretlendi',
   },
 ]
 
@@ -45,8 +45,8 @@ interface SuggestedActionsProps {
 }
 
 /**
- * Koordinatörün önerdiği aksiyonlar. Şimdilik yalnızca arayüz: tek tıkla "yapıldı" olur,
- * işaret bu tarayıcıda hatırlanır, backend'e istek gitmez.
+ * Koordinatörün önerdiği aksiyonlar. Şimdilik yalnızca arayüz: tek tıkla "İşaretlendi" olur,
+ * işaret bu tarayıcıda hatırlanır, backend'e istek gitmez. Kartta "temsili" notu bu yüzden var.
  */
 export function SuggestedActions({ event, disabled }: SuggestedActionsProps) {
   const done = useEventActionsStore((s) => s.done[String(event.id)] ?? EMPTY)
@@ -54,7 +54,10 @@ export function SuggestedActions({ event, disabled }: SuggestedActionsProps) {
 
   return (
     <Card className="flex flex-col gap-3">
-      <h2 className="text-base font-semibold">Önerilen aksiyonlar</h2>
+      <div>
+        <h2 className="text-base font-semibold">Önerilen aksiyonlar</h2>
+        <p className="mt-0.5 text-xs text-zinc-500">Temsili: sisteme istek gönderilmez.</p>
+      </div>
       <ul className="flex flex-col gap-3">
         {actions.map((action) => {
           const isDone = done.includes(action.key)
