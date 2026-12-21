@@ -98,13 +98,21 @@ flowchart LR
 
 ## Proje Durumu
 
-- [x] Veri toplama ve model eğitimi: YOLO11s (helmet / no_helmet), Colab T4, 50 epoch.
-  Test kümesi: Precision %93,6 · Recall %92,5 · mAP50 %96,0 · mAP50-95 %64,8
-- [x] Backend ve veritabanı: FastAPI, SQLite + Alembic, JWT/RBAC, olay, kamera, bölge, kullanıcı ve denetim uçları
-- [x] Görüntü işleme ve video akışı: dedektör (`detector/`), olay gönderimi, kutulu canlı MJPEG akışı
-- [ ] Çoklu ajan ve ses entegrasyonu: ses (STT + TTS) tamam; asistan ve olay analizi ajanları ayrı dalda, birleşmeyi bekliyor
-- [x] Ön yüz (Dashboard): canlı izleme, olaylar, kayıtlar, ajan akışı, admin sayfaları, sesli asistan
-- [ ] Entegrasyon, test ve raporlama: uçtan uca akış yerelde denendi; yelek ve yasaklı bölge tespiti, PostgreSQL ve Docker henüz yok
+- [x] Veri toplama ve model eğitimi
+  - Baret: YOLO11s (helmet / no_helmet), 14.695 görüntü (11.630 / 2.005 / 1.060), Colab T4, 50 epoch.
+    Test kümesi: Precision %93,6 · Recall %92,5 · mAP50 %96,0 · mAP50-95 %64,8 (no_helmet Recall %91,3)
+  - Yelek: ayrı YOLO11s (vest / no_vest), 2.403 görüntü. Test kümesinde `vest` sınıfı mAP50 %90,3
+- [x] Backend ve veritabanı: FastAPI, SQLite + Alembic (PostgreSQL destekli), JWT/RBAC, olay, kamera, bölge,
+  kullanıcı ve denetim uçları, canlı alarm WebSocket'i
+- [x] Görüntü işleme ve video akışı: dedektör (`detector/`), baret, yelek ve yasaklı bölge ihlalleri,
+  kişi takibi ve tekrar alarm bastırma, kutulu canlı MJPEG akışı
+- [x] Çoklu ajan ve ses entegrasyonu: Gözcü, Mevzuat ve Koordinatör ajanları (Gemini function calling,
+  Groq yedek), olay analizi, sesli komut (STT) ve Türkçe sesli yanıt (TTS)
+- [x] Ön yüz (Dashboard): canlı izleme, olaylar, kayıtlar, ajan akışı, admin sayfaları, bölge çizimi, sesli asistan
+- [x] Test: backend 423, dedektör 61 otomatik test; ön yüz için Playwright uçtan uca testleri;
+  hata analizi ve video üzerinde olay düzeyi ölçüm
+- [ ] Sonraki çalışmalar: Docker ile tek komut kurulum, HTTPS ile sunucuya alma, mevzuat için vektör arama (RAG),
+  sahada pilot uygulama
 
 ---
 
@@ -125,6 +133,8 @@ Komutlar Windows PowerShell içindir. Her parça kendi terminalinde çalışır.
 - Node.js 18+
 - Git
 - Model ağırlığı `best.pt` (repoda yok; ekip Drive'ında `BaretProjesi/training_runs/helmet_yolo11s_v1/weights/best.pt`)
+- İsteğe bağlı: yelek modeli `vest.pt` (Drive'da `BaretProjesi/training_runs/vest_yolo11s_v1/weights/best.pt`;
+  kullanımı [detector/README.md](detector/README.md) "Yelek" bölümünde)
 - İsteğe bağlı: NVIDIA GPU (CUDA'lı PyTorch). Yoksa dedektör CPU'da, daha düşük FPS ile çalışır.
 - İsteğe bağlı: Google AI Studio'dan **Gemini API anahtarı** (asistan ve olay analizi için; yoksa bu iki özellik kapalıdır)
 
