@@ -43,7 +43,7 @@
   --color-chart-bar-current: #f5a524;
   --color-chart-track: #e4e4e7;
   --color-chart-no-helmet: #f5a524;
-  --color-chart-no-vest: #fbbf24;
+  --color-chart-no-vest: #b45309; /* baretten (#f5a524) koyuluğuyla ayrılsın */
   --color-chart-forklift: #fb923c;
   --color-chart-restricted: #d92d33;
   --color-chart-visitor: #71717a;

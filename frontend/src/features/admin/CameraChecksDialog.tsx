@@ -18,7 +18,7 @@ export function CameraChecksDialog({ camera, onClose }: CameraChecksDialogProps)
       open={camera !== null}
       onClose={onClose}
       title={camera ? `${camera.code} kontrolleri` : 'Kontroller'}
-      description="Dedektör bu kamerada yalnızca seçilen kontrolleri çalıştırır."
+      description="Bu kamerada denetlenecek KKD kontrolleri."
     >
       {camera && <ChecksForm camera={camera} initial={camera.checks} onDone={onClose} />}
     </Dialog>
