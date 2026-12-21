@@ -144,6 +144,9 @@ vest:
 - Canlı görüntüde yelekli kişi yeşil, yeleksiz görülen turuncu sayaçla (`yeleksiz 6/10`),
   kesinleşince kırmızı `YELEK YOK` ile çizilir.
 - `checks: [vest]` olan kamerada baret modeli hiç yüklenmez.
+- `vest` seçili ama `vest.weights` boşsa yapılandırma başlangıçta hata verir. Model dosyası
+  yoksa ya da yüklenemiyorsa dedektör çökmez: uyarı yazar, o kamerada yeleği atlar, diğer kontroller
+  çalışır (seçim ileride backend'den gelince de aynı).
 
 ## Gönderilen olay
 

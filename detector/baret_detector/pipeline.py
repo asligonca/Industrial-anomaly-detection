@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from .config import AppConfig, CameraConfig
+from .config import AppConfig, CameraConfig, VestConfig
 from .events import ViolationEvent
 from .sinks import _QueuedSink
 from .stream import FrameHub
@@ -161,6 +161,35 @@ def _open(source: str) -> cv2.VideoCapture:
     return cv2.VideoCapture(int(source) if source.isdigit() else source)
 
 
+def load_vest_model(vc: VestConfig, camera_id: int) -> tuple[YOLO, list[int]] | None:
+    """Yelek modelini yükler. Yüklenemezse uyarı yazar ve None döner: kamera yeleksiz
+    (yalnızca diğer kontrollerle) çalışmaya devam eder, dedektör çökmez.
+
+    Yapılandırmadan gelen seçimde boş `vest.weights` zaten başlangıçta hata verir; bu koruma
+    seçim backend'den geldiğinde ya da dosya yoksa / bozuksa içindir.
+    """
+    def skip(reason: str) -> None:
+        log.warning("Kamera %s: yelek kontrolü atlandı (%s); diğer kontroller çalışıyor.",
+                    camera_id, reason)
+
+    if not vc.weights:
+        skip("vest.weights boş")
+        return None
+    if vc.weights.endswith(".pt") and not Path(vc.weights).is_file():
+        skip(f"model dosyası yok: {vc.weights}")
+        return None
+    try:
+        model = YOLO(vc.weights)
+    except Exception as exc:  # bozuk dosya, uyumsuz sürüm...
+        skip(f"model yüklenemedi: {exc}")
+        return None
+    cls = [k for k, n in model.names.items() if n == vc.vest_class]
+    if not cls:
+        skip(f"modelde '{vc.vest_class}' sınıfı yok, sınıflar: {sorted(model.names.values())}")
+        return None
+    return model, cls
+
+
 class CameraWorker(threading.Thread):
     def __init__(self, cam: CameraConfig, cfg: AppConfig, sink: _QueuedSink,
                  stop_event: threading.Event, show: bool = False,
@@ -217,18 +246,15 @@ class CameraWorker(threading.Thread):
         self.vest_model: YOLO | None = None
         self.vest_monitor: VestMonitor | None = None
         if "vest" in cam.checks:
-            vc = cfg.vest
-            self.vest_model = YOLO(vc.weights)
-            if vc.vest_class not in self.vest_model.names.values():
-                raise ValueError(f"Yelek modelinde '{vc.vest_class}' sınıfı yok. "
-                                 f"Sınıflar: {sorted(self.vest_model.names.values())}")
-            self._vest_cls = [k for k, n in self.vest_model.names.items() if n == vc.vest_class]
-            self.vest_monitor = VestMonitor(
-                window_frames=v.window_frames, min_hits=v.min_hits,
-                forget_after_s=v.forget_after_s, dedup_s=v.dedup_s,
-                dedup_radius=v.dedup_radius, min_person_height=vc.min_person_height,
-            )
-            self._load_person_model("yelek kontrolü")
+            loaded = load_vest_model(cfg.vest, cam.camera_id)
+            if loaded is not None:
+                self.vest_model, self._vest_cls = loaded
+                self.vest_monitor = VestMonitor(
+                    window_frames=v.window_frames, min_hits=v.min_hits,
+                    forget_after_s=v.forget_after_s, dedup_s=v.dedup_s,
+                    dedup_radius=v.dedup_radius, min_person_height=cfg.vest.min_person_height,
+                )
+                self._load_person_model("yelek kontrolü")
 
     @property
     def camera_id(self) -> int:

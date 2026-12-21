@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from baret_detector.config import load_config
+from baret_detector.config import VestConfig, load_config
+from baret_detector.pipeline import load_vest_model
 from baret_detector.vest import VestMonitor, classify, judgeable, vest_belongs_to
 from baret_detector.violation import Detection
 
@@ -149,3 +150,18 @@ def test_bad_checks_rejected(tmp_path: Path, checks: str):
     p = write(tmp_path, f"cameras: [{{camera_id: 1, source: '0', checks: {checks}}}]\n")
     with pytest.raises(ValueError, match="Kamera 1"):
         load_config(p)
+
+
+# ------------------------------------------------------------------ yükleme
+
+def test_missing_vest_weights_skip_with_warning(tmp_path: Path, caplog):
+    assert load_vest_model(VestConfig(weights=None), 2) is None
+    assert load_vest_model(VestConfig(weights=str(tmp_path / "yok.pt")), 2) is None
+    assert "yelek kontrolü atlandı" in caplog.text
+
+
+def test_broken_vest_weights_skip_with_warning(tmp_path: Path, caplog):
+    bad = tmp_path / "bozuk.pt"
+    bad.write_bytes(b"bu bir model degil")
+    assert load_vest_model(VestConfig(weights=str(bad)), 3) is None
+    assert "model yüklenemedi" in caplog.text
