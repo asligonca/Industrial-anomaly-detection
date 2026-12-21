@@ -18,8 +18,7 @@ const connectionTexts: Record<
 
 /**
  * Kamera satırı: kod, ad, bağlantı durumu ve kontroller (Baret / Baret + Yelek), yayın adresi ve
- * aktif / pasif anahtarı. Kontrol rozetine tıklayınca seçim penceresi açılır; backend `checks`
- * göndermiyorsa rozet çıkmaz. Anahtar
+ * aktif / pasif anahtarı. Kontrol rozetine tıklayınca seçim penceresi açılır. Anahtar
  * sunucuyu beklemeden kayar; kayıt başarısız olursa eski haline döner ve satırda hata yazar.
  * Dar ekranda bilgiler alt alta, anahtar sağda; geniş ekranda tasarımdaki dört sütun.
  */
@@ -35,7 +34,7 @@ export function CameraRow({ camera, onEditChecks }: CameraRowProps) {
   const { code, stream_url: url } = camera
   const connection = cameraConnection(camera)
   const status = connection === 'inactive' ? null : connectionTexts[connection]
-  const checks = camera.checks
+  const checksLabel = cameraChecksLabel(camera.checks)
 
   return (
     <li
@@ -49,29 +48,22 @@ export function CameraRow({ camera, onEditChecks }: CameraRowProps) {
           <span className={cn('truncate font-medium', !camera.is_active && 'text-zinc-500')}>
             {camera.name}
           </span>
-          {(status || checks) && (
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-zinc-500">
-              {status && (
-                <span className="flex items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className={cn('size-[7px] flex-none rounded-full', status.dot)}
-                  />
-                  {status.text}
-                </span>
-              )}
-              {checks && (
-                <button
-                  type="button"
-                  onClick={() => onEditChecks(camera)}
-                  aria-label={`${code} kontrolleri: ${cameraChecksLabel(checks)}. Düzenle`}
-                  className="rounded-badge bg-zinc-100 px-2 py-[2px] text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200"
-                >
-                  {cameraChecksLabel(checks)}
-                </button>
-              )}
-            </span>
-          )}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-zinc-500">
+            {status && (
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden className={cn('size-[7px] flex-none rounded-full', status.dot)} />
+                {status.text}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onEditChecks(camera)}
+              aria-label={`${code} kontrolleri: ${checksLabel}. Düzenle`}
+              className="rounded-badge bg-zinc-100 px-2 py-[2px] text-[11px] font-semibold text-zinc-700 hover:bg-zinc-200"
+            >
+              {checksLabel}
+            </button>
+          </span>
         </span>
         {url ? (
           <span title={url} className="truncate font-mono text-[12px] text-zinc-500">

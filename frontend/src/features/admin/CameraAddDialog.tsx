@@ -25,15 +25,10 @@ interface CameraAddDialogProps {
   onClose: () => void
   /** Var olan alanlar: öneri olarak çıkar, yeni alan da yazılabilir. */
   areas: string[]
-  /**
-   * Backend kameraya `checks` alanını gönderiyor mu: göndermiyorsa Baret / Yelek kutuları çıkmaz
-   * (seçim kaydedilmezdi).
-   */
-  supportsChecks: boolean
 }
 
 /** "Kamera ekle" penceresi. Yeni kamera aktif olarak eklenir. */
-export function CameraAddDialog({ open, onClose, areas, supportsChecks }: CameraAddDialogProps) {
+export function CameraAddDialog({ open, onClose, areas }: CameraAddDialogProps) {
   return (
     <Dialog
       open={open}
@@ -41,18 +36,12 @@ export function CameraAddDialog({ open, onClose, areas, supportsChecks }: Camera
       title="Kamera ekle"
       description="Kamera aktif olarak eklenir; canlı izlemede hemen görünür. Alan, canlı izlemedeki gruptur."
     >
-      <CameraForm areas={areas} supportsChecks={supportsChecks} onDone={onClose} />
+      <CameraForm areas={areas} onDone={onClose} />
     </Dialog>
   )
 }
 
-interface CameraFormProps {
-  areas: string[]
-  supportsChecks: boolean
-  onDone: () => void
-}
-
-function CameraForm({ areas, supportsChecks, onDone }: CameraFormProps) {
+function CameraForm({ areas, onDone }: { areas: string[]; onDone: () => void }) {
   const create = useCreateCamera()
   const [errors, setErrors] = useState<FieldErrors>({})
   // Yeni kamerada yalnızca baret işaretli gelir.
@@ -67,7 +56,7 @@ function CameraForm({ areas, supportsChecks, onDone }: CameraFormProps) {
       location: text('location'),
       stream_url: text('stream_url'),
       area: text('area'),
-      ...(supportsChecks && { checks }),
+      checks,
     }
 
     const missing = requiredFields.filter((field) => !camera[field])
@@ -124,7 +113,7 @@ function CameraForm({ areas, supportsChecks, onDone }: CameraFormProps) {
           <option key={area} value={area} />
         ))}
       </datalist>
-      {supportsChecks && <CameraChecksField value={checks} onChange={setChecks} />}
+      <CameraChecksField value={checks} onChange={setChecks} />
 
       {create.isError && (
         <p role="alert" className="text-[13px] text-danger">

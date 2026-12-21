@@ -37,8 +37,8 @@ type EditableField = (typeof requiredTextFields)[number] | 'location' | 'is_acti
 const validChecks: readonly unknown[] = ['helmet', 'vest'] satisfies CameraCheck[]
 
 /**
- * Önerilen backend kuralı (Berkay'ın PR'ıyla kesinleşecek): boş olmayan, tekrarsız
- * `"helmet" | "vest"` dizisi. Geçersizse `undefined`; sıra baret, yelek.
+ * Backend gibi (PR #57): boş olmayan `"helmet" | "vest"` dizisi; tekrarlar atılır, sıra baret,
+ * yelek. Boş, `null` ya da bilinmeyen değerde `undefined` (422).
  */
 function readChecks(value: unknown): CameraCheck[] | undefined {
   if (!Array.isArray(value) || value.length === 0) return undefined

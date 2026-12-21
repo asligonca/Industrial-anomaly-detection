@@ -17,8 +17,6 @@ export function CameraSection() {
   const [editingChecks, setEditingChecks] = useState<Camera | null>(null)
   const headingId = useId()
   const areas = useMemo(() => cameraAreas(cameras.data ?? []), [cameras.data])
-  // Backend `checks` alanını henüz göndermiyor; listede bir kamerada bile varsa destekleniyor.
-  const supportsChecks = cameras.data?.some((camera) => camera.checks !== undefined) ?? false
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -51,12 +49,7 @@ export function CameraSection() {
         </ul>
       )}
 
-      <CameraAddDialog
-        open={adding}
-        onClose={() => setAdding(false)}
-        areas={areas}
-        supportsChecks={supportsChecks}
-      />
+      <CameraAddDialog open={adding} onClose={() => setAdding(false)} areas={areas} />
       <CameraChecksDialog camera={editingChecks} onClose={() => setEditingChecks(null)} />
     </section>
   )

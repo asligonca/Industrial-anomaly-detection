@@ -26,11 +26,10 @@ export interface Camera {
    */
   online?: boolean | null
   /**
-   * Dedektörün bu kamerada çalıştırdığı kontroller; en az biri, varsayılan `["helmet"]`.
-   * Backend alanı henüz göndermiyor (Berkay'ın PR'ı bekleniyor): alan yoksa arayüz kontrolleri
-   * göstermez. Adı ve biçimi o PR'la kesinleşir.
+   * Açık KKD kontrolleri (PR #57): en az biri, varsayılan `["helmet"]`. Backend tekrarları atar,
+   * sırayı sabitler (`helmet`, `vest`).
    */
-  checks?: CameraCheck[]
+  checks: CameraCheck[]
 }
 
 /** `POST /cameras` gövdesi. `location` boş, `is_active` verilmezse `true`. */

@@ -20,7 +20,7 @@ export function CameraChecksDialog({ camera, onClose }: CameraChecksDialogProps)
       title={camera ? `${camera.code} kontrolleri` : 'Kontroller'}
       description="Dedektör bu kamerada yalnızca seçilen kontrolleri çalıştırır."
     >
-      {camera?.checks && <ChecksForm camera={camera} initial={camera.checks} onDone={onClose} />}
+      {camera && <ChecksForm camera={camera} initial={camera.checks} onDone={onClose} />}
     </Dialog>
   )
 }
