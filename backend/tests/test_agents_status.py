@@ -26,6 +26,8 @@ def isolated_settings(monkeypatch):
     monkeypatch.setattr(settings, "gemini_model", "gemini-test")
     monkeypatch.setattr(settings, "groq_api_key", "")
     monkeypatch.setattr(settings, "groq_model", "groq-test")
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "openai_model", "openai-test")
     monkeypatch.setattr(settings, "detector_stream_url", "")
     monkeypatch.setattr(settings, "detector_stream_key", "")
 
@@ -135,6 +137,19 @@ def test_coordinator_model_shows_groq_as_fallback(client, monkeypatch):
     assert found["coordinator"]["state"] == "idle"
     assert found["coordinator"]["model"] == "gemini-test (yedek: groq/groq-test)"
     assert "test-anahtari" not in response.text and "groq-anahtari" not in response.text
+
+
+def test_coordinator_model_follows_provider_order(client, monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "test-anahtari")
+    monkeypatch.setattr(settings, "openai_api_key", "openai-anahtari")
+    monkeypatch.setattr(settings, "llm_provider_order", "openai,gemini")
+
+    response = client.get(URL)
+
+    found = agents(response)
+    assert found["coordinator"]["state"] == "idle"
+    assert found["coordinator"]["model"] == "openai/openai-test (yedek: gemini-test)"
+    assert "openai-anahtari" not in response.text
 
 
 def test_watcher_reads_detector_health(client, monkeypatch):

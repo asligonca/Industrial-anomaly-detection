@@ -1,7 +1,7 @@
-"""Model sağlayıcılarını (Gemini, yedek olarak Groq) tek bir çağrıda birleştirir.
+"""Model sağlayıcılarını (Gemini, Groq, OpenAI uyumlu) tek bir çağrıda birleştirir.
 
-`ask` sırayla şu denemeleri yapar: ana Gemini modeli, (anahtar varsa) Groq, sonra yedek Gemini
-modelleri. Bir deneme yoğunluk, zaman aşımı ya da hata ile bitince sıradakine geçilir; araçlar
+`ask` sağlayıcıları `LLM_PROVIDER_ORDER` sırasıyla dener (varsayılan: ana Gemini modeli, Groq,
+OpenAI); anahtarı olmayan atlanır, yedek Gemini modelleri en sonda denenir. Bir deneme yoğunluk, zaman aşımı ya da hata ile bitince sıradakine geçilir; araçlar
 yalnızca okuduğu için aynı soruyu baştan sormak güvenlidir. Hepsi başarısız olursa son hata
 fırlatılır.
 
@@ -87,19 +87,44 @@ def attempts() -> list[tuple[str, str]]:
     Yakın zamanda hata veren çiftler sona kalmak yerine atlanır; hepsi beklemedeyse tam liste
     döner (hiç denememek yerine yine de denemek daha iyidir).
     """
-    chain: list[tuple[str, str]] = []
-    if settings.gemini_api_key:
-        chain.append(("gemini", settings.gemini_model))
-    if settings.groq_api_key:
-        chain.append(("groq", settings.groq_model))
+    chain = configured_providers()
     if settings.gemini_api_key:
         chain.extend(("gemini", model) for model in fallback_models())
     ready = [attempt for attempt in chain if not _cooling(attempt)]
     return ready or chain
 
 
+# Sağlayıcı adı -> anahtarı / ana modeli (ayar her çağrıda okunur; testler değiştirebilir)
+_keys: dict[str, Callable[[], str]] = {
+    "gemini": lambda: settings.gemini_api_key,
+    "groq": lambda: settings.groq_api_key,
+    "openai": lambda: settings.openai_api_key,
+}
+_models: dict[str, Callable[[], str]] = {
+    "gemini": lambda: settings.gemini_model,
+    "groq": lambda: settings.groq_model,
+    "openai": lambda: settings.openai_model,
+}
+
+
+def provider_order() -> list[str]:
+    """`LLM_PROVIDER_ORDER`'daki bilinen sağlayıcılar, tekrarsız; listede olmayanlar sona eklenir.
+
+    Yazım hatası ya da eksik ad yüzünden anahtarı olan bir sağlayıcı sessizce kapanmasın diye
+    listede geçmeyen bilinen sağlayıcılar varsayılan sırayla sona eklenir.
+    """
+    names = [n.strip().lower() for n in settings.llm_provider_order.split(",")]
+    order = [n for i, n in enumerate(names) if n in _keys and n not in names[:i]]
+    return order + [n for n in _keys if n not in order]
+
+
+def configured_providers() -> list[tuple[str, str]]:
+    """Anahtarı olan sağlayıcılar ve ana modelleri, deneme sırasıyla (yedek Gemini modelleri hariç)."""
+    return [(name, _models[name]()) for name in provider_order() if _keys[name]()]
+
+
 def configured() -> bool:
-    return bool(settings.gemini_api_key or settings.groq_api_key)
+    return any(key() for key in _keys.values())
 
 
 def ask(
