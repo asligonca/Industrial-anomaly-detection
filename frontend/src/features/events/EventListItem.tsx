@@ -1,4 +1,5 @@
 import { eventSnapshotUrl } from '@/api/events'
+import { CameraOffIcon } from '@/components/ui/icons'
 import { SeverityBadge, StatusBadge } from '@/components/ui/Badge'
 import { LinkButton } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -17,9 +18,9 @@ export function EventListItem({ event }: { event: AnomalyEvent }) {
   return (
     <li>
       <Card padding="none" className="flex items-center gap-4 py-3.5 pr-4 pl-3.5 sm:gap-5 sm:pr-5">
-        {/* Görüntü yoksa ya da yüklenemezse koyu zemin kalır; bilgi yazılarda var. */}
-        <div className="h-[60px] w-24 flex-none overflow-hidden rounded-control bg-zinc-800 sm:h-20 sm:w-[132px]">
-          {snapshot && !imageFailed && (
+        {/* Görüntü yoksa ya da yüklenemezse koyu zeminde üstü çizili kamera; bilgi yazılarda var. */}
+        <div className="h-[60px] w-24 flex-none grid place-items-center overflow-hidden text-zinc-500 rounded-control bg-zinc-800 sm:h-20 sm:w-[132px]">
+          {snapshot && !imageFailed ? (
             <img
               src={snapshot}
               alt=""
@@ -27,6 +28,8 @@ export function EventListItem({ event }: { event: AnomalyEvent }) {
               onError={() => setImageFailed(true)}
               className="size-full object-cover"
             />
+          ) : (
+            <CameraOffIcon size={20} />
           )}
         </div>
 

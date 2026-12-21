@@ -101,7 +101,7 @@ export const events: EventRow[] = [
     confidence: 0.72,
     severity: 'medium',
     bbox: mockSubjectBox(5),
-    // Görüntüsü ve takibi olmayan tespit: "Görüntü yok" durumu için.
+    // Görüntüsü ve takibi olmayan tespit: "Bu olay için kayıtlı kare yok" durumu için.
     snapshot_url: null,
     track_id: null,
     status: 'false_alarm',

@@ -167,6 +167,14 @@ test.describe('olaylar', () => {
     await expect(page).toHaveURL(`/events/${event.id}`)
   })
 
+  test('karesi olmayan olayda "Bu olay için kayıtlı kare yok" yazar', async ({ page, request }) => {
+    // Testin açtığı olaylar dedektör gibi gelir ama kare göndermez.
+    const event = await createEvent(request)
+    await page.goto(`/events/${event.id}`)
+    await expect(page.getByText('Bu olay için kayıtlı kare yok')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Tekrar dene' })).toHaveCount(0)
+  })
+
   test('olmayan olay "Olay bulunamadı" gösterir', async ({ page }) => {
     await page.goto('/events/99999999')
     await expect(page.getByText('Olay bulunamadı')).toBeVisible()
