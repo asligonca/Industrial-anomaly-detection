@@ -1,7 +1,7 @@
 # Baret İhlal Dedektörü
 
 Kamera veya video akışını YOLO modeliyle işler, kişileri kareler arasında takip eder
-(ByteTrack), kesinleşen baretsiz durumlarını backend'e olay olarak gönderir.
+(ByteTrack), kesinleşen baretsiz (ve isteğe bağlı yeleksiz) durumlarını backend'e olay olarak gönderir.
 
 ```
 Kamera / video ─▶ YOLO11s + ByteTrack ─▶ İhlal mantığı ─▶ Kuyruk ─▶ POST /api/internal/events
@@ -116,6 +116,37 @@ basılan yerin önemli olduğu için.
 - Canlı görüntüde yasaklı alan yarı saydam kırmızı; bölgedeki kişi turuncu sayaçla
   (`bolgede 6/10`), kesinleşince kırmızı `YASAK BOLGE` ile, bölge dışındaki kişi ince gri çizilir.
 - Herkes ihlal sayılır: dedektör kişinin kim olduğunu bilmez (yetkili personel ayrımı yok).
+
+## Yelek
+
+Kamerada `checks` listesinde `vest` varsa kişiler kişi modeliyle (yasaklı bölgeyle aynı model ve
+`zones.person_*` ayarları), yelekler ayrı yelek modeliyle bulunur. Kişinin **gövdesinde** yelek
+kutusu yoksa kişi yeleksiz sayılır.
+
+```yaml
+cameras:
+  - {camera_id: 2, source: rtsp://..., checks: [helmet, vest]}   # varsayılan: [helmet]
+vest:
+  weights: weights/vest.pt          # Drive: BaretProjesi/training_runs/vest_yolo11s_v1/weights/best.pt
+```
+
+- Yelek modelinin `no_vest` sınıfı kullanılmaz (testte zayıf: mAP50 0.52). Karar "gövdede yelek
+  kutusu var mı" sorusuyla verilir: yelek kutusunun en az yarısı kişi kutusunun içinde ve merkezi
+  kişinin gövde bandında (yüksekliğin %12–75'i) olmalı. Yanındaki kişinin yeleği sayılmaz.
+- Uzaktaki küçük kişi (`vest.min_person_height`, kare yüksekliğinin %12'sinden kısa) ve karenin üst
+  ya da alt kenarından kesilmiş kişi için karar verilmez; o karelerde sayaç ilerlemez.
+- Kural baretteki ile aynı (15 görünümün 10'u, kimlik değişimine karşı koruma). Olay:
+  `type: no_vest`, `bbox` kişinin kutusu, `confidence` kişi tespitinin ortalama güveni.
+- Yelek modeli test seti: yelek P 0.91 / R 0.81 / mAP50 0.90. Kişi başına "gövdede yelek yok"
+  kararı (etiketli kişi kutularıyla): yeleksizlerin %90'ı yakalanıyor, kesinlik %80.
+- **Bilinen zayıflık:** eğitim verisi neredeyse tamamen sarı/turuncu reflektörlü yelek. Mavi iş
+  yeleği ve tulum çoğunlukla yeleksiz sayılır; böyle kameralarda `vest` açılmamalı.
+- Canlı görüntüde yelekli kişi yeşil, yeleksiz görülen turuncu sayaçla (`yeleksiz 6/10`),
+  kesinleşince kırmızı `YELEK YOK` ile çizilir.
+- `checks: [vest]` olan kamerada baret modeli hiç yüklenmez.
+- `vest` seçili ama `vest.weights` boşsa yapılandırma başlangıçta hata verir. Model dosyası
+  yoksa ya da yüklenemiyorsa dedektör çökmez: uyarı yazar, o kamerada yeleği atlar, diğer kontroller
+  çalışır (seçim ileride backend'den gelince de aynı).
 
 ## Gönderilen olay
 

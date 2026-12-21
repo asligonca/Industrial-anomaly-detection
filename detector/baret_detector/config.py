@@ -40,6 +40,9 @@ class CameraConfig:
     source: str                 # RTSP adresi, video dosyası veya webcam no ("0")
     vid_stride: int = 1         # her N karede bir işle
     loop: bool = False          # video dosyası bitince başa sar (test için)
+    # Bu kamerada hangi kontroller çalışır: "helmet" (baret), "vest" (yelek).
+    # Backend kamera başına seçimi gönderene kadar buradan okunur.
+    checks: list[str] = field(default_factory=lambda: ["helmet"])
 
 
 @dataclass
@@ -89,6 +92,21 @@ class ZonesConfig:
 
 
 @dataclass
+class VestConfig:
+    """Yelek ihlali (kişinin gövdesinde yelek kutusu yoksa olay).
+
+    Yalnızca `checks` listesinde "vest" olan kameralarda çalışır. Kişi modeli ve
+    ayarları `zones.person_*` alanlarından gelir (yasaklı bölgeyle ortak).
+    """
+    weights: str | None = None      # yelek modeli (sınıflar: vest, no_vest)
+    version: str = "yolo11s-vest-v1"
+    vest_class: str = "vest"
+    conf: float = 0.25
+    imgsz: int = 640
+    min_person_height: float = 0.12   # kareye göre; daha küçük (uzak) kişiye karar verilmez
+
+
+@dataclass
 class AppConfig:
     model: ModelConfig
     cameras: list[CameraConfig]
@@ -97,6 +115,10 @@ class AppConfig:
     snapshot: SnapshotConfig = field(default_factory=SnapshotConfig)
     stream: StreamConfig = field(default_factory=StreamConfig)
     zones: ZonesConfig = field(default_factory=ZonesConfig)
+    vest: VestConfig = field(default_factory=VestConfig)
+
+
+CHECKS = {"helmet", "vest"}
 
 
 def _expand_env(value):
@@ -127,6 +149,7 @@ def load_config(path: str | Path) -> AppConfig:
         snapshot=SnapshotConfig(**raw.get("snapshot", {})),
         stream=StreamConfig(**raw.get("stream", {})),
         zones=ZonesConfig(**raw.get("zones", {})),
+        vest=VestConfig(**raw.get("vest", {})),
     )
     # "${BARET_STREAM_KEY}" ortam değişkeni tanımlı değilse metin olduğu gibi kalır;
     # anahtarı sessizce kapatmak yerine dur.
@@ -140,10 +163,20 @@ def load_config(path: str | Path) -> AppConfig:
     if cfg.sink.type == "http" and not (cfg.sink.url and cfg.sink.api_key):
         raise ValueError("http sink için url ve api_key gerekli.")
 
+    for c in cameras:
+        unknown = set(c.checks) - CHECKS
+        if not c.checks:
+            raise ValueError(f"Kamera {c.camera_id}: checks boş olamaz.")
+        if unknown:
+            raise ValueError(f"Kamera {c.camera_id}: bilinmeyen kontrol {sorted(unknown)}, "
+                             f"geçerli olanlar: {sorted(CHECKS)}")
+    if any("vest" in c.checks for c in cameras) and not cfg.vest.weights:
+        raise ValueError("'vest' kontrolü olan kamera var ama vest.weights boş.")
+
     z = cfg.zones
+    if z.person_stride < 1:
+        raise ValueError("zones.person_stride en az 1 olmalı.")
     if z.enabled:
-        if z.person_stride < 1:
-            raise ValueError("zones.person_stride en az 1 olmalı.")
         if z.source not in ("backend", "config"):
             raise ValueError("zones.source 'backend' ya da 'config' olmalı.")
         if z.source == "backend" and not z.url:
