@@ -40,6 +40,14 @@ test.describe('giriş ve roller', () => {
     await expect(page).toHaveURL(/\/login/)
   })
 
+  test('üst bardaki SENTRA logosu ana sayfaya (Canlı izleme) götürür', async ({ page }) => {
+    await login(page, 'admin')
+    await page.goto('/records')
+    await page.getByRole('link', { name: 'SENTRA ana sayfa' }).click()
+    await expect(page).toHaveURL('/')
+    await expect(page.getByRole('heading', { name: 'Canlı izleme' })).toBeVisible()
+  })
+
   test('operatör yönetim menüsünü görmez, adresle girerse "Yetkiniz bulunmamaktadır"', async ({
     page,
     request,
