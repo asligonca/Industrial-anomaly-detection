@@ -66,7 +66,13 @@ export type EventKind = 'no_helmet' | 'no_vest' | 'restricted_zone'
 /** Testin açtığı olayı tanımak için model adı (detayda "Tespit modeli"). */
 export const E2E_MODEL = 'e2e-test'
 
-/** Dedektör gibi yeni bir olay açar (201). Her çağrıda yeni `event_id` ve `track_id`. */
+/** Testlerin açtığı olaylar: `closeCreatedEvents` test sonunda kapatır. */
+const createdEventIds: number[] = []
+
+/**
+ * Dedektör gibi yeni bir olay açar (201). Her çağrıda yeni `event_id` ve `track_id`.
+ * Olay test sonunda `closeCreatedEvents` ile kapatılır; açık listede birikmesin.
+ */
 export async function createEvent(
   request: APIRequestContext,
   { type = 'no_vest', cameraId = 2 }: { type?: EventKind; cameraId?: number } = {},
@@ -88,7 +94,26 @@ export async function createEvent(
     },
   })
   expect(res.status(), await res.text()).toBe(201)
-  return res.json()
+  const event: CreatedEvent = await res.json()
+  createdEventIds.push(event.id)
+  return event
+}
+
+/**
+ * Testin açtığı olaylardan hâlâ açık (Açık / İnceleniyor) olanları "Kapandı" yapar. Backend'de
+ * olay silme ucu yok; kapanan olay açık listeden ve sayaçtan düşer, Kayıtlar'da kalır.
+ */
+export async function closeCreatedEvents(request: APIRequestContext, token: string) {
+  const headers = { Authorization: `Bearer ${token}` }
+  while (createdEventIds.length > 0) {
+    const id = createdEventIds.pop()!
+    const status = await eventStatus(request, token, id)
+    if (status !== 'new' && status !== 'reviewing') continue
+    await request.patch(`${API}/events/${id}/status`, {
+      headers,
+      data: { status: 'confirmed', note: 'e2e test sonu' },
+    })
+  }
 }
 
 /** Olayın backend'deki güncel durumu. */

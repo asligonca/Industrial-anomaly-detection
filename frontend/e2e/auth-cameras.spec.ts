@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { API, createEvent, login } from './support'
+import { API, closeCreatedEvents, createEvent, login } from './support'
 import type { APIRequestContext } from '@playwright/test'
 
 /** Kameranın kontrolleri (`GET /cameras` listesinden; tek kamera ucu yok). */
@@ -44,7 +44,7 @@ test.describe('giriş ve roller', () => {
     page,
     request,
   }) => {
-    await login(page, 'operator')
+    const token = await login(page, 'operator')
     const nav = page.getByRole('navigation', { name: 'Ana menü' })
     await expect(nav.getByRole('link', { name: 'Olaylar' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Kameralar ve bölgeler' })).toHaveCount(0)
@@ -58,6 +58,7 @@ test.describe('giriş ve roller', () => {
     await page.goto(`/events/${event.id}`)
     await page.getByRole('button', { name: 'Üstlen' }).click()
     await expect(page.getByRole('button', { name: 'İncelemeyi bırak' })).toBeVisible()
+    await closeCreatedEvents(request, token)
   })
 })
 

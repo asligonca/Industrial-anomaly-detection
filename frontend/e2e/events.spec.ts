@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createEvent, E2E_MODEL, eventStatus, login } from './support'
+import { closeCreatedEvents, createEvent, E2E_MODEL, eventStatus, login } from './support'
 
 /**
  * Olay akışı, gerçek backend'e karşı: olayı dedektör gibi `POST /internal/events` açar,
@@ -25,6 +25,10 @@ test.describe('olaylar', () => {
 
   test.beforeEach(async ({ page }) => {
     token = await login(page, 'admin')
+  })
+
+  test.afterEach(async ({ request }) => {
+    await closeCreatedEvents(request, token)
   })
 
   test('Olaylar listesinde "İncele" olay detayını açar', async ({ page, request }) => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createEvent, eventStatus, login } from './support'
+import { closeCreatedEvents, createEvent, eventStatus, login } from './support'
 
 /** Kayıtlar ekranı, gerçek backend'e karşı: filtre, arama, satırdan detay ve durum menüsü. */
 
@@ -8,6 +8,10 @@ test.describe('kayıtlar', () => {
 
   test.beforeEach(async ({ page }) => {
     token = await login(page, 'admin')
+  })
+
+  test.afterEach(async ({ request }) => {
+    await closeCreatedEvents(request, token)
   })
 
   test('"Yelek" filtresi yalnızca yelek olaylarını gösterir', async ({ page, request }) => {
