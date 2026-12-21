@@ -1,5 +1,6 @@
 import { cameraFrameUrl } from '@/api/cameras'
 import { Badge } from '@/components/ui/Badge'
+import { CameraOffIcon } from '@/components/ui/icons'
 import { severityTones } from '@/components/ui/badgeTones'
 import { cameraConnection } from '@/lib/cameraConnection'
 import { cn } from '@/lib/cn'
@@ -17,15 +18,20 @@ import type { CameraHighlight } from './cameraHighlights'
 const FRAME_RETRY_MS = 5_000
 
 /**
- * Kartın durumu: pasif ve çevrimdışı kamerada akış hiç istenmez. Durum bilinmiyorsa (`online:
- * null`) akış denenir; gelmezse "Görüntü yok".
+ * Kartın durumu. Pasif ve çevrimdışı (`online: false`) kamerada akış hiç istenmez. Durum
+ * bilinmiyorsa (`online: null`) akış denenir; gelmezse dedektöre ulaşılamıyor demektir.
+ * - `inactive`: kamera kapatılmış (`is_active: false`)
+ * - `detector_down`: dedektör adresi yok ya da `/health`'e ulaşılamıyor (`online: null`)
+ * - `waiting`: dedektör çalışıyor ama bu kameranın akışı yok; otomatik yeniden denenir
+ * Rozet yalnızca kapalı / bağlantı yok der, ayrıntıyı ortadaki yazı verir. `/health` birkaç
+ * saniye önbellekli olduğundan durum değişimi birkaç saniye gecikebilir.
  */
-type FeedState = 'inactive' | 'offline' | 'no_signal' | 'live'
+type FeedState = 'inactive' | 'detector_down' | 'waiting' | 'live'
 
 const feedTexts: Record<FeedState, { badge: string; overlay: string | null }> = {
-  inactive: { badge: 'PASİF', overlay: 'Kamera pasif' },
-  offline: { badge: 'ÇEVRİMDIŞI', overlay: 'Kamera çevrimdışı' },
-  no_signal: { badge: 'GÖRÜNTÜ YOK', overlay: 'Görüntü yok' },
+  inactive: { badge: 'KAPALI', overlay: 'Kamera kapalı' },
+  detector_down: { badge: 'BAĞLANTI YOK', overlay: 'Dedektör bağlı değil' },
+  waiting: { badge: 'BAĞLANTI YOK', overlay: 'Bağlantı bekleniyor…' },
   live: { badge: 'CANLI', overlay: null },
 }
 
@@ -80,11 +86,15 @@ export function CameraTile({
   }, [frameFailed, streamable])
 
   const feed: FeedState =
-    connection === 'inactive' || connection === 'offline'
-      ? connection
-      : frameFailed
-        ? 'no_signal'
-        : 'live'
+    connection === 'inactive'
+      ? 'inactive'
+      : connection === 'offline'
+        ? 'waiting'
+        : !frameFailed
+          ? 'live'
+          : connection === 'unknown'
+            ? 'detector_down'
+            : 'waiting'
   const live = feed === 'live'
   const texts = feedTexts[feed]
   const code = cameraCode(camera.id)
@@ -111,7 +121,10 @@ export function CameraTile({
       />
 
       {texts.overlay && (
-        <div className="absolute inset-0 grid place-items-center bg-zinc-900/82 text-sm text-zinc-200">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-900/82 text-sm text-zinc-200">
+          <span className="text-zinc-400">
+            <CameraOffIcon size={24} />
+          </span>
           {texts.overlay}
         </div>
       )}

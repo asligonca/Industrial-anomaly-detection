@@ -41,3 +41,28 @@ export function MicIcon({ size = 18 }: IconProps) {
     </svg>
   )
 }
+
+/**
+ * Üstü çizili kamera: olayın karesi yok ya da kamera görüntüsü gelmiyor. Çizim lucide
+ * `camera-off` ikonundan (ISC lisansı).
+ */
+export function CameraOffIcon({ size = 18 }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M14.564 14.558a3 3 0 1 1-4.122-4.121" />
+      <path d="m2 2 20 20" />
+      <path d="M20 20H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 .819-.175" />
+      <path d="M9.695 4.024A2 2 0 0 1 10.004 4h3.993a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v7.344" />
+    </svg>
+  )
+}

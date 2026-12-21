@@ -1,4 +1,6 @@
 import { eventSnapshotUrl } from '@/api/events'
+import { Button } from '@/components/ui/Button'
+import { CameraOffIcon } from '@/components/ui/icons'
 import { formatDateTime } from '@/lib/format'
 import { cameraCode, eventTypeLabel } from '@/lib/labels'
 import type { AnomalyEvent, BBox } from '@/types'
@@ -26,18 +28,38 @@ function bboxStyle([x1, y1, x2, y2]: BBox): CSSProperties {
 export function EventSnapshot({ event }: { event: AnomalyEvent }) {
   const cameraName = event.camera.name
   const [failed, setFailed] = useState(false)
+  // "Tekrar dene" her seferinde yeni bir <img> açar (key), tarayıcı adresi yeniden ister.
+  const [attempt, setAttempt] = useState(0)
   const type = eventTypeLabel(event.type)
   const src = eventSnapshotUrl(event)
 
   return (
     <figure className="relative overflow-hidden rounded-card bg-zinc-800">
+      {/* Karesiz olayın nedeni (dedektör göndermedi, yazılamadı, 30 gün sonra silindi) backend'de
+          ayrılmıyor; bu yüzden metin neden söylemez. Kare var ama gelmiyorsa yeniden denenebilir. */}
       {!src || failed ? (
-        <div className="grid aspect-video place-items-center text-sm text-zinc-300">
-          {src ? 'Görüntü yüklenemedi' : 'Görüntü yok'}
+        <div className="flex aspect-video flex-col items-center justify-center gap-2.5 text-sm text-zinc-300">
+          <span className="text-zinc-400">
+            <CameraOffIcon size={28} />
+          </span>
+          {src ? 'Kare yüklenemedi' : 'Bu olay için kayıtlı kare yok'}
+          {src && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setFailed(false)
+                setAttempt((n) => n + 1)
+              }}
+            >
+              Tekrar dene
+            </Button>
+          )}
         </div>
       ) : (
         <div className="relative">
           <img
+            key={attempt}
             src={src}
             alt={`${type} tespiti, ${cameraName}`}
             onError={() => setFailed(true)}

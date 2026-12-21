@@ -1,4 +1,5 @@
 import { eventSnapshotUrl } from '@/api/events'
+import { CameraOffIcon } from '@/components/ui/icons'
 import { SeverityBadge } from '@/components/ui/Badge'
 import { LinkButton } from '@/components/ui/Button'
 import { formatConfidence, formatDay, formatTime, isSameDay } from '@/lib/format'
@@ -24,9 +25,9 @@ export function RecordRow({ event, now }: RecordRowProps) {
   return (
     <tr className="border-b border-zinc-100 last:border-b-0">
       <td className="py-2.5 pr-4 pl-5">
-        {/* Görüntü yoksa ya da yüklenemezse koyu zemin kalır; bilgi diğer sütunlarda var. */}
-        <div className="h-11 w-[72px] overflow-hidden rounded-md bg-zinc-800">
-          {snapshot && !imageFailed && (
+        {/* Görüntü yoksa ya da yüklenemezse koyu zeminde üstü çizili kamera; bilgi diğer sütunlarda var. */}
+        <div className="h-11 w-[72px] grid place-items-center overflow-hidden text-zinc-500 rounded-md bg-zinc-800">
+          {snapshot && !imageFailed ? (
             <img
               src={snapshot}
               alt=""
@@ -34,6 +35,8 @@ export function RecordRow({ event, now }: RecordRowProps) {
               onError={() => setImageFailed(true)}
               className="size-full object-cover"
             />
+          ) : (
+            <CameraOffIcon size={20} />
           )}
         </div>
       </td>
