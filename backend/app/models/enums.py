@@ -72,6 +72,13 @@ class AuditTargetType(StrEnum):
     zone = "zone"
 
 
+class CameraCheck(StrEnum):
+    """Kamerada dedektörün açacağı KKD kontrolleri. DB'de JSON metin listesi."""
+
+    helmet = "helmet"
+    vest = "vest"
+
+
 class ZoneRuleType(StrEnum):
     restricted = "restricted"
     ppe_helmet_vest = "ppe_helmet_vest"

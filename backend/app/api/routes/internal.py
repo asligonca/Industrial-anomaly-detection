@@ -82,6 +82,9 @@ def list_internal_cameras(db: DbSession):
     """Yalnızca aktif kameralar, id sırasıyla. `stream_url` parolası **açık** döner:
     bu uç yalnızca dedektör içindir, anahtarla korunur ve panelde kullanılmaz.
 
+    Her kamerada `checks` (`helmet`, `vest`; en az biri, sıra sabit) açık KKD kontrollerini söyler;
+    dedektör baret/yelek kontrolünü buna göre açar.
+
     Her kamerada `zones` bulunur: kameranın yalnızca aktif bölgeleri, id sırasıyla
     (`id`, `name`, `polygon` 0–1 normalize `[x, y]`, `rule_type`); bölgesi yoksa boş liste.
     `rule_type`'a göre süzme yapılmaz, dedektör yasaklı bölge dışındakileri kendisi yok sayar.
@@ -103,6 +106,7 @@ def list_internal_cameras(db: DbSession):
             id=camera.id,
             stream_url=camera.stream_url,
             is_active=camera.is_active,
+            checks=camera.checks,
             zones=zones_by_camera[camera.id],
         )
         for camera in cameras

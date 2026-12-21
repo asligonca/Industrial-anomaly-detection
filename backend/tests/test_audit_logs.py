@@ -79,6 +79,26 @@ def test_camera_rename_writes_camera_updated(client, db_session, camera):
     assert _logs(db_session)[-1].details == {"label": camera["code"]}
 
 
+def test_camera_checks_change_writes_camera_updated(client, db_session, camera):
+    client.patch(f"/api/cameras/{camera['id']}", json={"checks": ["helmet", "vest"]})
+    assert _actions(db_session) == ["camera.created", "camera.updated"]
+    assert _logs(db_session)[-1].details == {"label": camera["code"]}
+
+
+def test_camera_same_checks_in_other_order_writes_nothing(client, db_session):
+    created = client.post(
+        "/api/cameras",
+        json={
+            "name": "K",
+            "area": "Depo",
+            "stream_url": "rtsp://10.0.1.30/s",
+            "checks": ["helmet", "vest"],
+        },
+    ).json()
+    client.patch(f"/api/cameras/{created['id']}", json={"checks": ["vest", "helmet", "vest"]})
+    assert _actions(db_session) == ["camera.created"]
+
+
 def test_camera_deactivate_and_activate(client, db_session, camera):
     client.patch(f"/api/cameras/{camera['id']}", json={"is_active": False})
     client.patch(f"/api/cameras/{camera['id']}", json={"is_active": True})

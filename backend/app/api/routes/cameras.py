@@ -80,10 +80,12 @@ def create_camera(payload: CameraCreate, db: DbSession, admin: AdminUser):
     """Yeni kamera ekler (yalnızca admin). Yanıtta `code` üretilir ve `stream_url` maskelenir.
 
     `stream_url` içinde `***` varsa 422: maskeli bir adres kopyalanıp kaydedilemez.
+    `checks` (`helmet`, `vest`) gönderilmezse `["helmet"]`; boş liste ya da bilinmeyen değer 422,
+    tekrarlar atılır ve sıra sabit (`helmet`, `vest`) olur.
     """
     if MASK in payload.stream_url:
         raise _masked_url_error(payload.stream_url)
-    camera = Camera(**payload.model_dump())
+    camera = Camera(**payload.model_dump(mode="json"))
     db.add(camera)
     db.flush()
     record_audit(
@@ -109,7 +111,8 @@ def update_camera(camera_id: int, payload: CameraUpdate, db: DbSession, admin: A
     """Kamerayı kısmen günceller (yalnızca admin); aktif/pasif için `{is_active}` gönderilir.
 
     `stream_url` gönderilmezse ya da yanıttaki maskeli hâliyle aynı gelirse eski adres korunur.
-    Başka bir değer `***` içeriyorsa 422.
+    Başka bir değer `***` içeriyorsa 422. `checks` gönderilmezse değişmez; `null`, boş liste ya da
+    bilinmeyen değer 422.
 
     Denetim kaydı yalnızca gerçek değişiklikte yazılır: `is_active` değişirse
     `camera.activated|deactivated`, başka bir alan değişirse `camera.updated` (ikisi birden olabilir).
@@ -117,7 +120,7 @@ def update_camera(camera_id: int, payload: CameraUpdate, db: DbSession, admin: A
     camera = db.get(Camera, camera_id)
     if camera is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Kamera bulunamadı")
-    changes = payload.model_dump(exclude_unset=True)
+    changes = payload.model_dump(exclude_unset=True, mode="json")
     new_url = changes.get("stream_url")
     if new_url is not None:
         if new_url == mask_stream_url(camera.stream_url):

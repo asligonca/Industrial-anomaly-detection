@@ -259,3 +259,75 @@ def test_create_and_patch_responses_have_no_online(client, camera):
     assert "online" not in camera
     response = client.patch(f"/api/cameras/{camera['id']}", json={"name": "Yeni"})
     assert "online" not in response.json()
+
+
+def camera_payload(**extra) -> dict:
+    return {"name": "Kapı", "area": "Depo", "stream_url": "rtsp://10.0.1.20/stream", **extra}
+
+
+def test_create_camera_checks_default_to_helmet(client, camera):
+    assert camera["checks"] == ["helmet"]
+
+
+def test_create_camera_with_helmet_and_vest(client):
+    response = client.post("/api/cameras", json=camera_payload(checks=["helmet", "vest"]))
+    assert response.status_code == 201
+    assert response.json()["checks"] == ["helmet", "vest"]
+
+
+def test_create_camera_with_vest_only(client):
+    response = client.post("/api/cameras", json=camera_payload(checks=["vest"]))
+    assert response.json()["checks"] == ["vest"]
+
+
+@pytest.mark.parametrize("checks", [[], None, ["gloves"], ["helmet", "gloves"], "helmet"])
+def test_create_camera_rejects_invalid_checks(client, checks):
+    response = client.post("/api/cameras", json=camera_payload(checks=checks))
+    assert response.status_code == 422
+
+
+def test_create_camera_normalizes_checks(client):
+    response = client.post(
+        "/api/cameras", json=camera_payload(checks=["vest", "vest", "helmet", "helmet"])
+    )
+    assert response.json()["checks"] == ["helmet", "vest"]
+
+
+def test_checks_are_stored_as_plain_strings(client, db_session):
+    response = client.post("/api/cameras", json=camera_payload(checks=["vest", "helmet"]))
+    stored = db_session.get(Camera, response.json()["id"])
+    assert stored.checks == ["helmet", "vest"]
+    assert all(type(item) is str for item in stored.checks)
+
+
+def test_camera_without_checks_gets_default_in_db(db_session):
+    stored = Camera(name="K", area="Depo", stream_url=None)
+    db_session.add(stored)
+    db_session.commit()
+    db_session.refresh(stored)
+    assert stored.checks == ["helmet"]
+
+
+def test_patch_changes_checks(client, camera):
+    response = client.patch(f"/api/cameras/{camera['id']}", json={"checks": ["vest", "helmet"]})
+    assert response.status_code == 200
+    assert response.json()["checks"] == ["helmet", "vest"]
+    assert client.get("/api/cameras").json()["items"][0]["checks"] == ["helmet", "vest"]
+
+
+def test_patch_normalizes_checks(client, camera):
+    response = client.patch(f"/api/cameras/{camera['id']}", json={"checks": ["vest", "vest"]})
+    assert response.json()["checks"] == ["vest"]
+
+
+def test_patch_without_checks_keeps_them(client):
+    created = client.post("/api/cameras", json=camera_payload(checks=["helmet", "vest"])).json()
+    response = client.patch(f"/api/cameras/{created['id']}", json={"name": "Yeni ad"})
+    assert response.json()["checks"] == ["helmet", "vest"]
+
+
+@pytest.mark.parametrize("checks", [None, [], ["gloves"]])
+def test_patch_rejects_invalid_checks(client, camera, checks):
+    response = client.patch(f"/api/cameras/{camera['id']}", json={"checks": checks})
+    assert response.status_code == 422
+    assert client.get("/api/cameras").json()["items"][0]["checks"] == ["helmet"]

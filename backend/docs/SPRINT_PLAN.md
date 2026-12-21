@@ -42,7 +42,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 | Tablo | Temel sütunlar | Not |
 | --- | --- | --- |
 | `users` | id, username, password_hash, role, is_active, last_login_at, created_at | role: `admin` / `operator`; parola en az 8 karakter; `password_hash` hiçbir yanıtta dönmez |
-| `cameras` | id, name, area, location, stream_url, is_active, created_at | `area` serbest metin (String(50)); silme = soft delete (`is_active=False`); `code` ("KAM-03") DB'de yok, yanıtta `id`'den üretilir; `stream_url` içindeki parola yanıtta maskelenir (`rtsp://kullanici:***@...`) |
+| `cameras` | id, name, area, location, stream_url, is_active, checks (JSON), created_at | `checks`: açık KKD kontrolleri, `helmet` / `vest` değerlerinden en az biri, varsayılan `["helmet"]` (DB `server_default`; mevcut kameralar migration'la `["helmet"]` alır), tekrarlar atılır, sıra sabit (helmet, vest); `area` serbest metin (String(50)); silme = soft delete (`is_active=False`); `code` ("KAM-03") DB'de yok, yanıtta `id`'den üretilir; `stream_url` içindeki parola yanıtta maskelenir (`rtsp://kullanici:***@...`) |
 | `zones` | id, camera_id → cameras, name, polygon (JSON), rule_type, is_active | silme = soft delete (`is_active=False`), eski olaylar bölgesini kaybetmesin diye; polygon `[[x, y], ...]`, 0–1 normalize; liste varsayılan olarak yalnızca aktif bölgeleri döner; rule_type enum: restricted, ppe_helmet_vest, ppe_helmet, ppe_vest, forklift_proximity, smoke_fire, person_near_equipment (Cudi ile netleşecek) |
 | `anomaly_events` | id, camera_id, zone_id, type, severity, confidence, bbox (JSON), snapshot_path, track_id, model_version, status, created_at | status: `new` / `reviewing` / `confirmed` / `false_alarm`; severity: `critical` / `high` / `medium` / `info` (backend `type`'tan doldurur); `bbox` = `[x1, y1, x2, y2]`, 0–1 normalize; `code` ("OLY-014") ve `snapshot_url` DB'de yok, yanıtta üretilir; `type` enum'u şimdilik restricted_zone, no_helmet, no_vest (diğerleri Cudi ile netleşince; `smoke_fire`/`smoke_detected` adı tekleşecek) |
 | `alarm_actions` | id, event_id, user_id, from_status, to_status, note, created_at | olayın durum geçmişi; `GET /api/events/{id}` yanıtında `actions` olarak döner. Yanıt biçimi: `{id, event_id, from_status, to_status, note, user: {id, username} \| null, created_at}` (`user_id` yerine `user`; kullanıcı silinmişse `null`), eskiden yeniye |
@@ -62,7 +62,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 ### 2. hafta — şemalar ve uçlar
 - [x] Her tablo için Pydantic şemaları: `Create`, `Update`, `Read` (olay ve alarm kaydı için yalnızca `Read`; olayı dedektör oluşturur, Sprint 3)
 - [x] CRUD uçları (`/api` önekiyle), tüm listeler `{items, total, limit, offset}`:
-  - `GET /api/cameras`, `POST /api/cameras` `{name, area, location?, stream_url, is_active?}` → 201, `PATCH /api/cameras/{id}` (kısmi) → 200
+  - `GET /api/cameras`, `POST /api/cameras` `{name, area, location?, stream_url, is_active?, checks?}` → 201, `PATCH /api/cameras/{id}` (kısmi) → 200
   - Kamera yanıtında `code` ("KAM-03") ve maskeli `stream_url`; PATCH'te `stream_url` gönderilmezse eskisi korunur
   - `GET /api/zones` (yalnızca aktifler), `POST /api/zones` `{name, camera_id, rule_type, polygon}` → 201 (polygon zorunlu), `DELETE /api/zones/{id}` → 204, soft delete
 - [x] `GET /api/events`: filtre + sayfalama, yanıt `{items, total, limit, offset}`; ek olarak `zone_id` (çoklu) filtresi; bilinmeyen `type` 422 değil boş sonuç
@@ -113,7 +113,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] Tekrar gönderim: `anomaly_events.event_id` (String(36), unique); aynı `event_id` yeniden gelirse yeni kayıt açılmaz, 200 + mevcut olay
 - [x] Kare görüntüsü `MEDIA_DIR/snapshots/`'a rastgele adla (yalnızca JPEG, en fazla 5 MB, aşarsa 413), DB'de sadece göreli yol; yazılamazsa olay görüntüsüz kaydedilir
 - [x] Tekrar alarm bastırma: aynı `camera_id` + `track_id` + `type` için `DUPLICATE_WINDOW_SECONDS` (30) içinde yeni kayıt açma, 200 + mevcut olay; `track_id` null ise bastırma yok
-- [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active, zones}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye); `zones` = kameranın aktif bölgeleri id sırasıyla `[{id, name, polygon, rule_type}]` (bölgesi yoksa `[]`, `rule_type` süzülmez; dedektör #53 30 sn'de bir çeker)
+- [x] `GET /api/internal/cameras` (aynı anahtar): `[{id, stream_url, is_active, checks, zones}]`, yalnızca aktif kameralar, parola açık (dedektör bağlanabilsin diye); `zones` = kameranın aktif bölgeleri id sırasıyla `[{id, name, polygon, rule_type}]` (bölgesi yoksa `[]`, `rule_type` süzülmez; dedektör #53 30 sn'de bir çeker)
 - [x] `WS /ws/alarms?token=<JWT>`: mesaj `{"type": "event.created" | "event.updated", "data": AnomalyEvent}` (`EventRead`)
   - `event.created` yalnızca yeni olayda (201), `event.updated` durum değişince; ikisi de commit'ten sonra, geri alınan işlemde mesaj yok
   - Token yok/geçersiz/kullanıcı pasif → bağlantı kabul edilip 1008 ile kapanır; token'ın `exp` anında da 1008
@@ -124,6 +124,7 @@ Tablolar (FE-12 / #25 kararları işlendi):
   - İzleyici ayrılınca dedektör bağlantısı kapanır; `httpx` artık `requirements.txt`'te
   - `DETECTOR_STREAM_URL` örneği `http://127.0.0.1:8001`: Windows'ta `localhost` önce IPv6'yı (`::1`) denediği için bağlantı ~2 sn gecikiyordu (2065 ms → 8 ms)
 - [x] `GET /api/cameras` öğelerinde `online: bool | null`: dedektörün `/health` ucundan (0,5 sn zaman aşımı, 5 sn önbellek); pasif kamera ya da `/health`'te olmayan kamera `false`, dedektör adresi yok ya da ulaşılamıyorsa `null`; POST/PATCH yanıtında yok
+- [x] Kamera başına `checks` (`helmet`, `vest`; varsayılan `["helmet"]`): `POST` (boş liste/bilinmeyen değer 422), `PATCH` (gönderilmezse değişmez; `null`/boş liste 422), tüm kamera yanıtlarında ve `GET /api/internal/cameras`'ta döner; dedektör (#56) baret/yelek kontrolünü buna göre açar; değişiklik `camera.updated` audit kaydı yazar; seed: KAM-01 `["helmet"]`, KAM-02/03 `["helmet","vest"]` (var olan kameraya dokunmaz)
 - [x] `GET /api/events/{id}/snapshot?token=<JWT>`: olay görüntüsünü döner; `snapshot_url` bu adresi gösterir, görüntü yoksa `snapshot_url: null`
 - [x] Snapshot servis etme: `snapshot_url` `?token=<JWT>` ile korunur (`<img>` başlık gönderemez); dosya yolu `MEDIA_DIR` dışına çıkamaz; uvicorn erişim logunda `token` parametresi maskelenir
 - [ ] (İleride) görüntü/akış için ana JWT yerine kısa ömürlü token: `POST /api/cameras/{id}/stream-token`

@@ -44,3 +44,22 @@ def test_seed_keeps_existing_user(db_session, make_user):
     seed(db_session)
     db_session.refresh(existing)
     assert existing.password_hash == old_hash
+
+
+def test_seed_sets_camera_checks(db_session):
+    seed(db_session)
+    cameras = db_session.scalars(select(Camera).order_by(Camera.id)).all()
+    assert [camera.checks for camera in cameras] == [
+        ["helmet"],
+        ["helmet", "vest"],
+        ["helmet", "vest"],
+    ]
+
+
+def test_seed_keeps_checks_of_existing_camera(db_session):
+    existing = Camera(name="Depo Rafları", area="Depo", stream_url=None, checks=["vest"])
+    db_session.add(existing)
+    db_session.commit()
+    seed(db_session)
+    db_session.refresh(existing)
+    assert existing.checks == ["vest"]
