@@ -16,7 +16,7 @@ import pytest
 from google.genai import errors as genai_errors
 from google.genai import types
 
-from app.agents import assistant, gemini, groq, llm, regulation
+from app.agents import assistant, gemini, groq, llm, openai_compat, regulation
 from app.agents.assistant import AssistantUnavailable
 from app.core.config import settings
 from app.models import AnomalyEvent, Camera
@@ -31,6 +31,10 @@ def configured(monkeypatch):
     monkeypatch.setattr(settings, "gemini_model", "ana-model")
     monkeypatch.setattr(settings, "gemini_fallback_models", "")
     monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "openai_base_url", "https://api.openai.com/v1")
+    monkeypatch.setattr(settings, "openai_model", "openai-model")
+    monkeypatch.setattr(settings, "llm_provider_order", "gemini,groq,openai")
     monkeypatch.setattr(settings, "assistant_timeout_seconds", 20)
     monkeypatch.setattr(settings, "assistant_request_timeout_seconds", 10)
 
@@ -380,6 +384,66 @@ def test_groq_timeout_is_timeout_error(db_session, operator_user, monkeypatch):
 
     with pytest.raises(TimeoutError):
         assistant.answer_query(db_session, operator_user, "x")
+
+
+# ---------- OpenAI uyumlu ----------
+
+
+def test_openai_is_tried_after_gemini_fails(db_session, operator_user, monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "test-openai")
+    fake = use_gemini(monkeypatch, FakeGemini(api_error(503)))
+    seen = use_groq(monkeypatch, lambda n, body: groq_reply("OpenAI cevabı."))
+
+    result = assistant.answer_query(db_session, operator_user, "x")
+
+    assert result["answer"] == "OpenAI cevabı."
+    assert [c.model for c in fake.calls] == ["ana-model"]
+    assert seen[0].url == "https://api.openai.com/v1/chat/completions"
+    assert seen[0].headers["Authorization"] == "Bearer test-openai"
+    assert seen[0].body["model"] == "openai-model"
+
+
+def test_provider_order_puts_openai_first(db_session, operator_user, monkeypatch):
+    monkeypatch.setattr(settings, "openai_api_key", "test-openai")
+    monkeypatch.setattr(settings, "llm_provider_order", "openai, gemini")
+    fake = use_gemini(monkeypatch, FakeGemini(text_reply("Gemini cevabı.")))
+    use_groq(monkeypatch, lambda n, body: groq_reply("OpenAI cevabı."))
+
+    assert assistant.answer_query(db_session, operator_user, "x")["answer"] == "OpenAI cevabı."
+    assert fake.calls == []  # OpenAI yanıt verince Gemini'ye hiç gidilmez
+
+
+def test_openai_base_url_points_to_any_compatible_provider(
+    db_session, operator_user, monkeypatch
+):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    monkeypatch.setattr(settings, "openai_api_key", "yerel")
+    monkeypatch.setattr(settings, "openai_base_url", "http://localhost:11434/v1/")
+    monkeypatch.setattr(settings, "openai_model", "llama3.1")
+    seen = use_groq(monkeypatch, lambda n, body: groq_reply("Yerel model."))
+
+    assert assistant.answer_query(db_session, operator_user, "x")["answer"] == "Yerel model."
+    assert seen[0].url == "http://localhost:11434/v1/chat/completions"
+    assert seen[0].body["model"] == "llama3.1"
+
+
+def test_openai_key_alone_is_configured(monkeypatch):
+    monkeypatch.setattr(settings, "gemini_api_key", "")
+    assert not llm.configured()
+    monkeypatch.setattr(settings, "openai_api_key", "test-openai")
+    assert llm.configured()
+    assert llm.attempts() == [("openai", "openai-model")]
+
+
+def test_provider_order_ignores_unknown_and_appends_missing(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider_order", "OpenAI, bilinmeyen, openai")
+    assert llm.provider_order() == ["openai", "gemini", "groq"]
+
+
+def test_openai_chat_url():
+    assert openai_compat.chat_url("https://api.openai.com/v1/") == (
+        "https://api.openai.com/v1/chat/completions"
+    )
 
 
 def test_groq_tool_schemas_are_flat():

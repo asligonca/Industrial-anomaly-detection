@@ -60,6 +60,23 @@ class Settings(BaseSettings):
     groq_model: str = Field(
         default="openai/gpt-oss-120b", description="Yedek sağlayıcının modeli (Groq)"
     )
+    openai_api_key: str = Field(
+        default="",
+        description="OpenAI ya da OpenAI uyumlu sağlayıcının anahtarı; boşsa bu sağlayıcı atlanır",
+    )
+    openai_base_url: str = Field(
+        default="https://api.openai.com/v1",
+        description="OpenAI uyumlu API adresi (`/chat/completions` öncesi); başka sağlayıcı için değişir",
+    )
+    openai_model: str = Field(
+        default="gpt-4o-mini",
+        description="OpenAI uyumlu sağlayıcının modeli; araç çağırmayı (function calling) desteklemeli",
+    )
+    llm_provider_order: str = Field(
+        default="gemini,groq,openai",
+        description="Sağlayıcı deneme sırası (virgülle): gemini, groq, openai. Anahtarı olmayan atlanır; "
+        "yedek Gemini modelleri her zaman en sonda",
+    )
     assistant_request_timeout_seconds: float = Field(
         default=10,
         gt=0,

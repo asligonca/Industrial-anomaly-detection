@@ -42,6 +42,7 @@ def configured_secrets() -> list[str]:
         settings.detector_stream_key,
         settings.gemini_api_key,
         settings.groq_api_key,
+        settings.openai_api_key,
     )
     return [value for value in values if value.strip()]
 

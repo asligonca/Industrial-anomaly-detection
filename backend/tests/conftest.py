@@ -40,6 +40,8 @@ def no_gemini_key(monkeypatch) -> None:
     """Geliştiricinin `.env`'indeki anahtarlarla testlerden gerçek model çağrısı yapılmasın."""
     monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "groq_api_key", "")
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    monkeypatch.setattr(settings, "llm_provider_order", "gemini,groq,openai")
 
 
 @pytest.fixture

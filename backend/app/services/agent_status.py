@@ -155,16 +155,21 @@ def _last_decision(db: Session) -> LastDecision | None:
 
 
 def _coordinator_model() -> str | None:
-    """Yapılandırılmış sağlayıcıların modeli; Groq yalnızca yedekse parantez içinde.
+    """Yapılandırılmış sağlayıcıların modeli, deneme sırasıyla; ilki ana, diğerleri parantez içinde.
 
-    Örnekler: `gemini-3.5-flash (yedek: groq/openai/gpt-oss-120b)`, yalnızca Groq varsa
-    `groq/openai/gpt-oss-120b`, hiçbiri yoksa `None`.
+    Gemini modeli önek almaz, diğerleri sağlayıcı adıyla yazılır. Örnekler:
+    `gemini-3.5-flash (yedek: groq/openai/gpt-oss-120b)`, yalnızca Groq varsa
+    `groq/openai/gpt-oss-120b`, OpenAI önde ise `openai/gpt-4o-mini (yedek: gemini-3.5-flash)`,
+    hiçbiri yoksa `None`.
     """
-    gemini = settings.gemini_model if settings.gemini_api_key else None
-    groq = f"groq/{settings.groq_model}" if settings.groq_api_key else None
-    if gemini and groq:
-        return f"{gemini} (yedek: {groq})"
-    return gemini or groq
+    labels = [
+        model if provider == "gemini" else f"{provider}/{model}"
+        for provider, model in llm.configured_providers()
+    ]
+    if not labels:
+        return None
+    primary, *rest = labels
+    return f"{primary} (yedek: {', '.join(rest)})" if rest else primary
 
 
 def build_agents_status(db: Session) -> AgentsStatus:
