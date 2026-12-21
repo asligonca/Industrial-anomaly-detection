@@ -1,11 +1,11 @@
-"""Geliştirme verisi: 3 kamera, bölgeleri, 50 olay (durum geçmişiyle) ve demo kullanıcılar.
+"""Geliştirme verisi: 3 kamera (KKD kontrolleriyle), bölgeleri, 50 olay (durum geçmişiyle) ve demo kullanıcılar.
 
 Kullanım (`backend/` içinde, `alembic upgrade head` sonrası):
     python -m app.scripts.seed
 
 Tekrar çalıştırılınca veriyi çoğaltmaz ve hiçbir şeyi silmez:
 - kullanıcılar ada göre aranır, varsa dokunulmaz (parolası da değişmez);
-- kameralar ada göre, bölgeler kamera + ada göre aranır;
+- kameralar ada göre, bölgeler kamera + ada göre aranır; var olan kameranın `checks`'i değişmez;
 - seed kameralarında olay varsa olay eklenmez.
 Demo parolaları yalnızca geliştirme içindir.
 """
@@ -22,6 +22,7 @@ from app.db.session import SessionLocal
 from app.models import AlarmAction, AnomalyEvent, Camera, User, Zone
 from app.models.enums import (
     EVENT_TYPE_SEVERITY,
+    CameraCheck,
     EventStatus,
     EventType,
     UserRole,
@@ -44,18 +45,21 @@ CAMERAS = [
         "area": "Üretim",
         "location": "Tesis 2 · Üretim",
         "stream_url": "rtsp://10.0.1.11/stream",
+        "checks": [CameraCheck.helmet],
     },
     {
         "name": "Depo Rafları",
         "area": "Depo",
         "location": "Tesis 2 · Depo",
         "stream_url": "rtsp://admin:depo2026@10.0.1.12/stream",
+        "checks": [CameraCheck.helmet, CameraCheck.vest],
     },
     {
         "name": "Kimyasal Depo",
         "area": "Kısıtlı bölgeler",
         "location": "Tesis 2 · Kimyasal alan",
         "stream_url": None,
+        "checks": [CameraCheck.helmet, CameraCheck.vest],
     },
 ]
 

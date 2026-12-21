@@ -322,9 +322,18 @@ def test_internal_cameras_active_only_with_password(anon_client, client, camera,
             "id": camera["id"],
             "stream_url": "rtsp://admin:gizli123@10.0.1.11/stream",
             "is_active": True,
+            "checks": ["helmet"],
             "zones": [],
         }
     ]
+
+
+def test_internal_cameras_return_checks(anon_client, client, camera, second_camera):
+    client.patch(f"/api/cameras/{second_camera['id']}", json={"checks": ["vest", "helmet"]})
+
+    response = anon_client.get("/api/internal/cameras", headers={"X-API-Key": API_KEY})
+
+    assert [item["checks"] for item in response.json()] == [["helmet"], ["helmet", "vest"]]
 
 
 def make_zone(client: TestClient, camera_id: int, name: str, rule_type: str = "restricted", polygon=None) -> dict:

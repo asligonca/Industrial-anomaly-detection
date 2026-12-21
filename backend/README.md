@@ -47,7 +47,7 @@ alembic upgrade head
 python -m app.scripts.create_admin --username admin
 ```
 
-5. İsteğe bağlı geliştirme verisi: 3 kamera, bölgeler, 50 olay ve demo kullanıcılar
+5. İsteğe bağlı geliştirme verisi: 3 kamera (KKD kontrolleriyle), bölgeler, 50 olay ve demo kullanıcılar
 (`admin / admin1234`, `operator / operator1234`). Tekrar çalıştırılınca veriyi çoğaltmaz,
 var olan kullanıcıların parolasına dokunmaz. Demo parolaları yalnızca geliştirme içindir.
 ```powershell
@@ -109,7 +109,11 @@ Sıra: backend, dedektör, frontend. Anahtarların eşleşmesi gerekir:
   `VITE_API_URL=http://localhost:8000/api` olmalıdır.
 - Backend'in dedektör adresinde **`127.0.0.1`** kullanın, `localhost` değil: Windows `localhost`'u önce IPv6 (`::1`) ile dener ve
   her bağlantı yaklaşık 2 sn gecikir (ölçüm: 2065 ms → 8 ms).
-- `GET /api/internal/cameras` yalnızca aktif kameraları döner; her kamerada `zones` (aktif bölgeler, id sırasıyla,
+- Her kameranın `checks` alanı açık KKD kontrollerini tutar: `helmet` (baret), `vest` (yelek). Varsayılan `["helmet"]`;
+  en az biri gerekir (boş liste, `null` ya da bilinmeyen değer 422), tekrarlar atılır, sıra sabittir (`helmet`, `vest`).
+  `POST/PATCH /api/cameras` kabul eder, kamera yanıtlarında ve `GET /api/internal/cameras`'ta döner; dedektör baret/yelek
+  kontrolünü buna göre açar. `PATCH`'te gönderilmezse değişmez. Mevcut kameralar migration'la `["helmet"]` alır.
+- `GET /api/internal/cameras` yalnızca aktif kameraları döner; her kamerada `checks` ve `zones` (aktif bölgeler, id sırasıyla,
   `id`, `name`, `polygon` 0–1 normalize `[x, y]`, `rule_type`) bulunur, bölgesi yoksa `[]`. Dedektör bunu 30 sn'de bir çeker:
   silinen bölgeye bu sürede gelen olay yine kabul edilir.
 - Dedektör kurulumu için `detector/README.md`'ye bakın.
@@ -125,7 +129,7 @@ Hepsi `/api` önekiyle başlar (WebSocket hariç). Parametreler, örnekler ve ya
 | Bölgeler | `GET/POST /api/zones`, `DELETE /zones/{id}` |
 | Kullanıcılar, denetim | `GET/POST /api/users`, `GET /api/audit-logs` (yalnızca admin) |
 | Asistan | `POST /api/assistant/query`, `GET /api/agents/status` |
-| Dedektör | `POST /api/internal/events`, `GET /api/internal/cameras` (`X-API-Key` ile; her kamerada aktif `zones`) |
+| Dedektör | `POST /api/internal/events`, `GET /api/internal/cameras` (`X-API-Key` ile; her kamerada `checks` ve aktif `zones`) |
 | Canlı alarm | `WS /ws/alarms?token=<JWT>` (`/api` öneksiz) |
 | Sağlık | `GET /health` |
 

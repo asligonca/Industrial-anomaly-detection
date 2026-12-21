@@ -1,15 +1,30 @@
 from typing import Annotated
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, computed_field, field_validator
 
-from app.models.enums import ZoneRuleType
+from app.models.enums import CameraCheck, ZoneRuleType
 from app.schemas.common import UtcDateTime
 
 CameraName = Annotated[str, Field(min_length=1, max_length=100)]
 CameraArea = Annotated[str, Field(min_length=1, max_length=50, description="Kamera grubu (Üretim, Depo...)")]
 CameraLocation = Annotated[str, Field(max_length=255, description="Kameranın tam yeri")]
 StreamUrl = Annotated[str, Field(min_length=1, max_length=500, description="RTSP adresi ya da video dosyası yolu")]
+
+
+def normalize_checks(checks: list[CameraCheck]) -> list[CameraCheck]:
+    """Tekrarları atar ve sırayı sabitler (`helmet`, `vest`)."""
+    return [check for check in CameraCheck if check in checks]
+
+
+CheckList = Annotated[
+    list[CameraCheck],
+    Field(
+        min_length=1,
+        description="Açık KKD kontrolleri: `helmet`, `vest`. En az biri; tekrarlar atılır, sıra sabittir",
+    ),
+    AfterValidator(normalize_checks),
+]
 
 MASK = "***"
 """Yanıtta parolanın yerine yazılan işaret."""
@@ -40,12 +55,13 @@ class CameraCreate(BaseModel):
     stream_url: StreamUrl
     location: CameraLocation | None = None
     is_active: bool = True
+    checks: CheckList = Field(default_factory=lambda: [CameraCheck.helmet])
 
 
 class CameraUpdate(BaseModel):
     """`PATCH /api/cameras/{id}` gövdesi. Gönderilmeyen alan değişmez.
 
-    `name`, `area` ve `is_active` için `null` kabul edilmez. `stream_url` maskeli hâliyle
+    `name`, `area`, `is_active` ve `checks` için `null` kabul edilmez; `checks` boş olamaz. `stream_url` maskeli hâliyle
     geri gelirse eski adres korunur.
     """
 
@@ -54,6 +70,7 @@ class CameraUpdate(BaseModel):
     stream_url: StreamUrl | None = None
     location: CameraLocation | None = None
     is_active: bool = Field(default=None)
+    checks: CheckList = Field(default=None)
 
 
 class CameraRead(BaseModel):
@@ -67,6 +84,7 @@ class CameraRead(BaseModel):
     location: str | None
     stream_url: str | None
     is_active: bool
+    checks: list[CameraCheck]
     created_at: UtcDateTime
 
     @field_validator("stream_url")
@@ -123,6 +141,7 @@ class InternalCameraRead(BaseModel):
                 "id": 1,
                 "stream_url": "rtsp://admin:gizli123@10.0.1.11/stream",
                 "is_active": True,
+                "checks": ["helmet", "vest"],
                 "zones": [
                     {
                         "id": 7,
@@ -144,6 +163,9 @@ class InternalCameraRead(BaseModel):
     id: int
     stream_url: str | None
     is_active: bool
+    checks: list[CameraCheck] = Field(
+        description="Açık KKD kontrolleri: `helmet` (baret), `vest` (yelek); en az biri, sıra sabit"
+    )
     zones: list[InternalZoneRead] = Field(
         default_factory=list,
         description="Kameranın aktif bölgeleri, id sırasıyla; bölgesi yoksa boş liste",
