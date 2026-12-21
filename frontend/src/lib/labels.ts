@@ -2,7 +2,15 @@
  * API kodu -> ekran etiketi. API'ye her zaman kod gider, ekrana her zaman etiket çıkar.
  * Backend kodları değiştirirse yalnızca bu dosya ve `src/types` güncellenir.
  */
-import type { AgentName, EventStatus, EventType, Role, RuleType, Severity } from '@/types'
+import type {
+  AgentName,
+  CameraCheck,
+  EventStatus,
+  EventType,
+  Role,
+  RuleType,
+  Severity,
+} from '@/types'
 
 export const eventTypeLabels: Record<EventType, string> = {
   restricted_zone: 'Yasak bölge',
@@ -125,6 +133,25 @@ export function eventCategoryTypes(category: EventCategory): EventType[] {
 /** 14 -> "OLY-014" */
 export function eventCode(id: number): string {
   return `OLY-${String(id).padStart(3, '0')}`
+}
+
+export const cameraCheckLabels: Record<CameraCheck, string> = {
+  helmet: 'Baret',
+  vest: 'Yelek',
+}
+
+/** Ekrandaki sırayla: önce baret, sonra yelek. */
+export const cameraChecks = Object.keys(cameraCheckLabels) as CameraCheck[]
+
+/** Varsayılan kontroller: yalnızca baret (backend ve dedektörle aynı). */
+export const DEFAULT_CAMERA_CHECKS: CameraCheck[] = ['helmet']
+
+/** ["helmet", "vest"] -> "Baret + Yelek". Sıra gelen diziden bağımsız. */
+export function cameraChecksLabel(checks: readonly CameraCheck[]): string {
+  return cameraChecks
+    .filter((check) => checks.includes(check))
+    .map((check) => cameraCheckLabels[check])
+    .join(' + ')
 }
 
 /** 6 -> "KAM-06" */

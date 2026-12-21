@@ -2,8 +2,10 @@ import { useCreateCamera } from '@/api/hooks/useCreateCamera'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Input'
-import type { CameraCreate } from '@/types'
+import { DEFAULT_CAMERA_CHECKS } from '@/lib/labels'
+import type { CameraCheck, CameraCreate } from '@/types'
 import { useId, useState } from 'react'
+import { CameraChecksField } from './CameraChecksField'
 
 type RequiredField = 'name' | 'stream_url' | 'area'
 
@@ -23,10 +25,15 @@ interface CameraAddDialogProps {
   onClose: () => void
   /** Var olan alanlar: öneri olarak çıkar, yeni alan da yazılabilir. */
   areas: string[]
+  /**
+   * Backend kameraya `checks` alanını gönderiyor mu: göndermiyorsa Baret / Yelek kutuları çıkmaz
+   * (seçim kaydedilmezdi).
+   */
+  supportsChecks: boolean
 }
 
 /** "Kamera ekle" penceresi. Yeni kamera aktif olarak eklenir. */
-export function CameraAddDialog({ open, onClose, areas }: CameraAddDialogProps) {
+export function CameraAddDialog({ open, onClose, areas, supportsChecks }: CameraAddDialogProps) {
   return (
     <Dialog
       open={open}
@@ -34,14 +41,22 @@ export function CameraAddDialog({ open, onClose, areas }: CameraAddDialogProps) 
       title="Kamera ekle"
       description="Kamera aktif olarak eklenir; canlı izlemede hemen görünür. Alan, canlı izlemedeki gruptur."
     >
-      <CameraForm areas={areas} onDone={onClose} />
+      <CameraForm areas={areas} supportsChecks={supportsChecks} onDone={onClose} />
     </Dialog>
   )
 }
 
-function CameraForm({ areas, onDone }: { areas: string[]; onDone: () => void }) {
+interface CameraFormProps {
+  areas: string[]
+  supportsChecks: boolean
+  onDone: () => void
+}
+
+function CameraForm({ areas, supportsChecks, onDone }: CameraFormProps) {
   const create = useCreateCamera()
   const [errors, setErrors] = useState<FieldErrors>({})
+  // Yeni kamerada yalnızca baret işaretli gelir.
+  const [checks, setChecks] = useState<CameraCheck[]>(DEFAULT_CAMERA_CHECKS)
   const areaListId = useId()
 
   function submit(form: HTMLFormElement) {
@@ -52,6 +67,7 @@ function CameraForm({ areas, onDone }: { areas: string[]; onDone: () => void }) 
       location: text('location'),
       stream_url: text('stream_url'),
       area: text('area'),
+      ...(supportsChecks && { checks }),
     }
 
     const missing = requiredFields.filter((field) => !camera[field])
@@ -108,6 +124,7 @@ function CameraForm({ areas, onDone }: { areas: string[]; onDone: () => void }) 
           <option key={area} value={area} />
         ))}
       </datalist>
+      {supportsChecks && <CameraChecksField value={checks} onChange={setChecks} />}
 
       {create.isError && (
         <p role="alert" className="text-[13px] text-danger">

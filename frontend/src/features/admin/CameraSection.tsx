@@ -5,15 +5,20 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { cameraAreas } from '@/lib/cameraAreas'
 import { useId, useMemo, useState } from 'react'
 import { adminEmptyClass, adminListClass, adminRowClass, SKELETON_ROWS } from './adminStyles'
+import type { Camera } from '@/types'
 import { CameraAddDialog } from './CameraAddDialog'
+import { CameraChecksDialog } from './CameraChecksDialog'
 import { CameraRow } from './CameraRow'
 
 /** Kameralar listesi, aktif / pasif anahtarı ve "Kamera ekle". */
 export function CameraSection() {
   const cameras = useCameras()
   const [adding, setAdding] = useState(false)
+  const [editingChecks, setEditingChecks] = useState<Camera | null>(null)
   const headingId = useId()
   const areas = useMemo(() => cameraAreas(cameras.data ?? []), [cameras.data])
+  // Backend `checks` alanını henüz göndermiyor; listede bir kamerada bile varsa destekleniyor.
+  const supportsChecks = cameras.data?.some((camera) => camera.checks !== undefined) ?? false
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -39,12 +44,20 @@ export function CameraSection() {
           ) : cameras.data.length === 0 ? (
             <li className={adminEmptyClass}>Kayıtlı kamera yok</li>
           ) : (
-            cameras.data.map((camera) => <CameraRow key={camera.id} camera={camera} />)
+            cameras.data.map((camera) => (
+              <CameraRow key={camera.id} camera={camera} onEditChecks={setEditingChecks} />
+            ))
           )}
         </ul>
       )}
 
-      <CameraAddDialog open={adding} onClose={() => setAdding(false)} areas={areas} />
+      <CameraAddDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        areas={areas}
+        supportsChecks={supportsChecks}
+      />
+      <CameraChecksDialog camera={editingChecks} onClose={() => setEditingChecks(null)} />
     </section>
   )
 }
