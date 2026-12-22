@@ -165,3 +165,58 @@ def test_broken_vest_weights_skip_with_warning(tmp_path: Path, caplog):
     bad.write_bytes(b"bu bir model degil")
     assert load_vest_model(VestConfig(weights=str(bad)), 3) is None
     assert "model yüklenemedi" in caplog.text
+
+
+# ------------------------------------------------------------------ kontrolleri çalışırken değiştirme
+
+class _FakeYOLO:
+    def __init__(self, weights):
+        self.weights = weights
+        self.names = {0: "helmet", 1: "no_helmet"}
+
+
+def _bare_worker(monkeypatch, checks, vest_weights="vest.pt"):
+    """Modelleri yüklemeden, yalnızca apply_checks'in kullandığı alanlarla bir CameraWorker."""
+    from types import SimpleNamespace
+
+    from baret_detector import pipeline
+    from baret_detector.config import ViolationConfig
+
+    monkeypatch.setattr(pipeline, "YOLO", _FakeYOLO)
+    w = pipeline.CameraWorker.__new__(pipeline.CameraWorker)
+    w.cam = SimpleNamespace(camera_id=2, checks=list(checks))
+    w.cfg = SimpleNamespace(
+        model=SimpleNamespace(weights="best.pt", violation_classes={"no_helmet": "no_helmet"}),
+        vest=VestConfig(weights=vest_weights),
+        violation=ViolationConfig(),
+        zones=SimpleNamespace(person_weights="yolo11s.pt"),
+    )
+    w.helmet_on = "helmet" in checks
+    w.model = _FakeYOLO("best.pt") if w.helmet_on else None
+    w.vest_model = w.vest_monitor = w.person_model = None
+    w._checks = tuple(checks)
+    return w, pipeline
+
+
+def test_apply_checks_turns_vest_on_and_off(monkeypatch):
+    w, pipeline = _bare_worker(monkeypatch, ["helmet"])
+    monkeypatch.setattr(pipeline, "load_vest_model", lambda vc, cam: (_FakeYOLO(vc.weights), [0]))
+    w.apply_checks(("helmet", "vest"))
+    assert w.helmet_on and w.vest_monitor is not None and w.person_model is not None
+    w.apply_checks(("helmet",))
+    assert w.vest_monitor is None and w.vest_model is not None     # model bellekte kalır
+    w.apply_checks(("vest",))
+    assert not w.helmet_on and w.vest_monitor is not None
+
+
+def test_apply_checks_loads_helmet_model_when_enabled(monkeypatch):
+    w, _ = _bare_worker(monkeypatch, ["vest"], vest_weights=None)
+    w.apply_checks(("helmet",))
+    assert w.helmet_on and w.model.weights == "best.pt"
+
+
+def test_apply_checks_vest_model_missing_keeps_running(monkeypatch):
+    w, _ = _bare_worker(monkeypatch, ["helmet"], vest_weights=None)   # vest.weights boş
+    w.apply_checks(("helmet", "vest"))
+    assert w.helmet_on and w.vest_monitor is None
+    assert w._checks == ("helmet", "vest")      # aynı seçim için tekrar denenmez

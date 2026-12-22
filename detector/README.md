@@ -144,9 +144,15 @@ vest:
 - Canlı görüntüde yelekli kişi yeşil, yeleksiz görülen turuncu sayaçla (`yeleksiz 6/10`),
   kesinleşince kırmızı `YELEK YOK` ile çizilir.
 - `checks: [vest]` olan kamerada baret modeli hiç yüklenmez.
+- **Panelden seçim:** `zones.enabled: true` ve `zones.source: backend` iken dedektör, bölgelerle
+  aynı istekte (`GET /api/internal/cameras`, `refresh_s` saniyede bir) kamera başına `checks`
+  alanını da okur. Panelde Baret / Yelek seçimi değişince en geç `refresh_s` (30 sn) içinde,
+  dedektörü yeniden başlatmadan uygulanır; gereken model ilk açılışta yüklenir. Backend bir
+  kamera için `checks` göndermezse yapılandırmadaki seçim kullanılır. Yelek panelden açılacaksa
+  `vest.weights` yapılandırmada dolu olmalı.
 - `vest` seçili ama `vest.weights` boşsa yapılandırma başlangıçta hata verir. Model dosyası
   yoksa ya da yüklenemiyorsa dedektör çökmez: uyarı yazar, o kamerada yeleği atlar, diğer kontroller
-  çalışır (seçim ileride backend'den gelince de aynı).
+  çalışır (seçim backend'den geldiğinde de aynı).
 
 ## Gönderilen olay
 
