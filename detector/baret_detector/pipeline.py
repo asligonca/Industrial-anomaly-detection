@@ -246,15 +246,11 @@ class CameraWorker(threading.Thread):
         self.vest_model: YOLO | None = None
         self.vest_monitor: VestMonitor | None = None
         if "vest" in cam.checks:
-            loaded = load_vest_model(cfg.vest, cam.camera_id)
-            if loaded is not None:
-                self.vest_model, self._vest_cls = loaded
-                self.vest_monitor = VestMonitor(
-                    window_frames=v.window_frames, min_hits=v.min_hits,
-                    forget_after_s=v.forget_after_s, dedup_s=v.dedup_s,
-                    dedup_radius=v.dedup_radius, min_person_height=cfg.vest.min_person_height,
-                )
-                self._load_person_model("yelek kontrolü")
+            self._enable_vest()
+
+        # Kontroller başta yapılandırmadan gelir; backend bölge kaynağı kamera için `checks`
+        # gönderirse (panelde Baret / Yelek seçimi) çalışırken ona geçilir (`_sync_zones`).
+        self._checks: tuple[str, ...] = tuple(c for c in ("helmet", "vest") if c in cam.checks)
 
     @property
     def camera_id(self) -> int:
@@ -397,6 +393,41 @@ class CameraWorker(threading.Thread):
         self.zone_monitor.set_zones(src.zones_for(self.cam.camera_id))
         if self.zone_monitor.active:
             self._load_person_model(f"{len(self.zone_monitor.zones)} yasaklı bölge")
+        checks = src.checks_for(self.cam.camera_id)
+        if checks and checks != self._checks:
+            self.apply_checks(checks)
+
+    def apply_checks(self, checks: tuple[str, ...]) -> None:
+        """Baret / yelek kontrolünü çalışırken açar ya da kapatır. Gereken model ilk açılışta
+        yüklenir, kapatınca bellekte kalır (tekrar açmak hızlı olsun diye)."""
+        log.info("Kamera %s: kontroller %s -> %s", self.cam.camera_id,
+                 "+".join(self._checks) or "-", "+".join(checks))
+        want_helmet = "helmet" in checks
+        if want_helmet and self.model is None:
+            self.model = YOLO(self.cfg.model.weights)
+            self._check_classes()
+        self.helmet_on = want_helmet
+        if "vest" in checks:
+            if self.vest_monitor is None:
+                self._enable_vest()
+        else:
+            self.vest_monitor = None
+        self._checks = checks
+
+    def _enable_vest(self) -> None:
+        """Yelek kontrolünü açar. Model yüklenemezse uyarı yazılır, kamera yeleksiz sürer."""
+        if self.vest_model is None:
+            loaded = load_vest_model(self.cfg.vest, self.cam.camera_id)
+            if loaded is None:
+                return
+            self.vest_model, self._vest_cls = loaded
+        v = self.cfg.violation
+        self.vest_monitor = VestMonitor(
+            window_frames=v.window_frames, min_hits=v.min_hits,
+            forget_after_s=v.forget_after_s, dedup_s=v.dedup_s,
+            dedup_radius=v.dedup_radius, min_person_height=self.cfg.vest.min_person_height,
+        )
+        self._load_person_model("yelek kontrolü")
 
     def _load_person_model(self, reason: str) -> None:
         if self.person_model is None:

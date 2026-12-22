@@ -1,7 +1,8 @@
 """Yasaklı bölge ihlali: kişinin ayak noktası yasaklı bir bölgenin içindeyse olay.
 
 - Bölgeler backend'den (`GET /api/internal/cameras` cevabındaki `zones`) ya da
-  yapılandırma dosyasından gelir. Köşeler kareye göre 0–1 arasıdır, (0, 0) sol üst.
+  yapılandırma dosyasından gelir. Backend kaynağında aynı cevaptaki kamera başına
+  `checks` (baret / yelek seçimi) de buradan okunur. Köşeler kareye göre 0–1 arasıdır, (0, 0) sol üst.
 - Kişinin yeri kutunun alt orta noktasıdır (ayaklar): kafanın değil, basılan yerin
   bölgede olması önemlidir.
 - Her bölge için baret ihlalindeki kuralın aynısı uygulanır (`ViolationTracker`):
@@ -27,6 +28,7 @@ log = logging.getLogger(__name__)
 RESTRICTED = "restricted"            # backend ZoneRuleType.restricted
 EVENT_TYPE = "restricted_zone"       # backend EventType.restricted_zone
 _INSIDE = "inside"                   # ViolationTracker'a verilen sahte sınıf adı
+CHECKS = ("helmet", "vest")          # backend CameraCheck değerleri
 
 Point = tuple[float, float]
 
@@ -145,14 +147,36 @@ def parse_backend_cameras(payload: list[dict]) -> dict[int, list[Zone]]:
     return result
 
 
+def parse_backend_checks(payload: list[dict]) -> dict[int, tuple[str, ...]]:
+    """`GET /api/internal/cameras` cevabından kamera -> kontroller (`checks`).
+
+    `checks` alanı olmayan kamera listeye girmez (dedektör yapılandırmadaki seçimle devam eder).
+    Boş ya da bilinmeyen değer içeren seçim uyarıyla atlanır.
+    """
+    result: dict[int, tuple[str, ...]] = {}
+    for cam in payload:
+        checks = cam.get("checks")
+        if checks is None:
+            continue
+        cam_id = int(cam["id"])
+        if (not isinstance(checks, list) or not checks
+                or any(c not in CHECKS for c in checks)):
+            log.warning("Kamera %s: geçersiz checks atlandı (%r)", cam_id, checks)
+            continue
+        result[cam_id] = tuple(c for c in CHECKS if c in checks)
+    return result
+
+
 class ZoneSource:
-    """Kameraların bölgelerini tutar; backend kaynağında belirli aralıkla yeniler."""
+    """Kameraların bölgelerini (ve backend kaynağında kontrollerini) tutar; backend
+    kaynağında belirli aralıkla yeniler."""
 
     def __init__(self, static: list[Zone] | None = None, url: str | None = None,
                  api_key: str | None = None, refresh_s: float = 30.0,
                  timeout_s: float = 5.0):
         self._lock = threading.Lock()
         self._by_camera: dict[int, list[Zone]] = {}
+        self._checks: dict[int, tuple[str, ...]] = {}
         self.version = 0                    # her değişiklikte artar (worker'lar buna bakar)
         self.url, self.api_key = url, api_key
         self.refresh_s, self.timeout_s = refresh_s, timeout_s
@@ -168,12 +192,26 @@ class ZoneSource:
         with self._lock:
             return list(self._by_camera.get(camera_id, []))
 
-    def _set(self, by_camera: dict[int, list[Zone]]) -> bool:
+    def checks_for(self, camera_id: int) -> tuple[str, ...] | None:
+        """Backend'in bu kamera için seçtiği kontroller; seçim yoksa None."""
         with self._lock:
-            if by_camera == self._by_camera:
+            return self._checks.get(camera_id)
+
+    def _set(self, by_camera: dict[int, list[Zone]],
+             checks: dict[int, tuple[str, ...]] | None = None) -> bool:
+        checks = self._checks if checks is None else checks
+        with self._lock:
+            zones_changed = by_camera != self._by_camera
+            checks_changed = checks != self._checks
+            if not (zones_changed or checks_changed):
                 return False
-            self._by_camera = by_camera
+            self._by_camera, self._checks = by_camera, checks
             self.version += 1
+        if checks_changed:
+            log.info("Kamera kontrolleri güncellendi: %s",
+                     ", ".join(f"{k}={'+'.join(v)}" for k, v in sorted(checks.items())))
+        if not zones_changed:
+            return True
         total = sum(len(v) for v in by_camera.values())
         restricted = sum(1 for v in by_camera.values() for z in v if z.rule_type == RESTRICTED)
         log.info("Bölgeler güncellendi: %d bölge, %d yasaklı", total, restricted)
@@ -187,7 +225,8 @@ class ZoneSource:
             r = requests.get(self.url, headers={"X-API-Key": self.api_key or ""},
                              timeout=self.timeout_s)
             r.raise_for_status()
-            return self._set(parse_backend_cameras(r.json()))
+            payload = r.json()
+            return self._set(parse_backend_cameras(payload), parse_backend_checks(payload))
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
             log.warning("Bölgeler alınamadı (%s), eldeki bölgelerle devam.", exc)
             return False

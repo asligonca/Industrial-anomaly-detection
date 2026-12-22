@@ -12,6 +12,7 @@ from baret_detector.zones import (
     ZoneSource,
     foot_point,
     parse_backend_cameras,
+    parse_backend_checks,
     point_in_polygon,
 )
 
@@ -195,6 +196,37 @@ def test_zone_source_refresh_and_keep_on_error(monkeypatch):
     assert not src.refresh()                             # 503: eldekiler korunur
     assert [z.id for z in src.zones_for(1)] == [3]
     assert calls == ["k", "k", "k"]
+
+
+def test_parse_backend_checks():
+    payload = [
+        {"id": 1, "checks": ["vest", "helmet"]},     # sıra sabitlenir
+        {"id": 2, "checks": ["vest"]},
+        {"id": 3},                                   # alan yok: yapılandırmadaki seçim kalır
+        {"id": 4, "checks": []},                     # boş: atlanır
+        {"id": 5, "checks": ["helmet", "gozluk"]},   # bilinmeyen: atlanır
+    ]
+    assert parse_backend_checks(payload) == {1: ("helmet", "vest"), 2: ("vest",)}
+
+
+def test_zone_source_checks_change_bumps_version(monkeypatch):
+    responses = [
+        _Resp([{"id": 1, "zones": [], "checks": ["helmet"]}]),
+        _Resp([{"id": 1, "zones": [], "checks": ["helmet", "vest"]}]),
+        _Resp([{"id": 1, "zones": [], "checks": ["helmet", "vest"]}]),
+    ]
+    monkeypatch.setattr(zones_mod.requests, "get", lambda url, headers, timeout: responses.pop(0))
+    src = ZoneSource(url="http://127.0.0.1:8000/api/internal/cameras", api_key="k")
+    assert src.refresh() and src.checks_for(1) == ("helmet",)
+    v = src.version
+    assert src.refresh() and src.version == v + 1       # yalnızca checks değişti
+    assert src.checks_for(1) == ("helmet", "vest")
+    assert not src.refresh() and src.version == v + 1
+    assert src.checks_for(2) is None
+
+
+def test_zone_source_static_has_no_checks():
+    assert ZoneSource(static=[zone(cam=1)]).checks_for(1) is None
 
 
 # ------------------------------------------------------------------ yapılandırma
