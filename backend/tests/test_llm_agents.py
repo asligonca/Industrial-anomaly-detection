@@ -949,3 +949,11 @@ def test_asistan_promptu_aktif_kamerayi_canli_saymaz():
     prompt = assistant_prompt()
     assert "is_active" in prompt
     assert "canlı yayın durumunu bilmediğini" in prompt
+
+
+def test_mevzuat_promptu_ihlal_yargisini_yasaklar():
+    """Bir analizde Mevzuat ajanı "önemli bir ihlal teşkil etmektedir" dedi."""
+    from app.agents.prompts import REGULATION_PROMPT
+
+    assert "ihlal teşkil eder" in REGULATION_PROMPT
+    assert "yargıda bulunma" in REGULATION_PROMPT
