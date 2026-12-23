@@ -141,7 +141,18 @@ def test_days_zero_is_disabled(db_session, cam, media):
     assert event.snapshot_path == "snapshots/old.jpg"
 
 
-@pytest.mark.parametrize("stored", ["snapshots/linked.jpg", "snapshots\\linked.jpg"])
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "snapshots/linked.jpg",
+        pytest.param(
+            "snapshots\\linked.jpg",
+            marks=pytest.mark.skipif(
+                sys.platform != "win32", reason="Ters eğik çizgi yalnızca Windows'ta ayraçtır"
+            ),
+        ),
+    ],
+)
 def test_linked_file_not_mistaken_for_orphan(db_session, cam, media, stored):
     path = make_file(media, "linked.jpg", age_days=5)
     make_event(db_session, cam, stored, age_days=1)

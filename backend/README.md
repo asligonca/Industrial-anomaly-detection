@@ -6,7 +6,8 @@ kayıtlarını, olay durum geçmişini ve denetim kaydını yönetir.
 - **Dedektör** (`detector/`): baretsiz durumları tespit edip olayı `POST /api/internal/events` ile buraya gönderir.
   Backend olayı kaydeder, görüntüsünü saklar ve panele iletir. Kamera akışını da dedektörden alıp panele aktarır.
 - **Frontend** (`frontend/`): REST uçlarını (`/api`) ve canlı alarm WebSocket'ini (`/ws/alarms`) kullanır.
-- **Gemini**: Olay analizi ve asistan soruları için backend'den çağrılır. Anahtar yalnızca backend `.env`'inde durur.
+- **Model sağlayıcıları** (Gemini, Groq, OpenAI uyumlu): Olay analizi ve asistan soruları için backend'den çağrılır; biri yanıt
+  veremezse sıradaki denenir (`LLM_PROVIDER_ORDER`). Anahtarlar yalnızca backend `.env`'inde durur.
 
 ## Gereksinimler
 - Windows, PowerShell
@@ -34,7 +35,7 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 - `JWT_SECRET_KEY` **zorunludur** (en az 32 karakter). Yukarıdaki komutun çıktısını yazın; yoksa uygulama ve Alembic açılmaz.
 - `INTERNAL_API_KEY` dedektör olay gönderecekse gerekir (isteğe bağlı, aynı komut yeterli). Boşsa `/api/internal/*` uçları 503 döner.
-- `GEMINI_API_KEY` ve/veya `GROQ_API_KEY` asistan ve olay analizi için gerekir (isteğe bağlı). İkisi de boşsa bu özellikler kapalıdır.
+- Asistan ve olay analizi için `GEMINI_API_KEY`, `GROQ_API_KEY` ya da `OPENAI_API_KEY`'den en az biri gerekir (isteğe bağlı). Üçü de boşsa bu özellikler kapalıdır.
 - Diğerlerini değiştirmeniz gerekmez, bkz. [Ayarlar](#ayarlar).
 
 3. Tabloları oluşturun:
@@ -77,12 +78,16 @@ Ayarlar `.env` dosyasından okunur (`.env.example` şablondur). Zorunlu olan tek
 | `DUPLICATE_WINDOW_SECONDS` | `30` | İsteğe bağlı. Aynı kamera + track + türde bu sürede yeni olay açılmaz, `0` = kapalı. |
 | `DETECTOR_STREAM_URL` | `http://127.0.0.1:8001` (`.env.example`'da) | Canlı kamera akışı için. Boşsa akış 503 döner. |
 | `DETECTOR_STREAM_KEY` | boş | Dedektörün `stream.api_key` değeri. Dedektörde anahtar yoksa boş kalır. |
-| `GEMINI_API_KEY` | boş | Asistan ve olay analizi için. `GROQ_API_KEY` de boşsa ikisi de 503 döner. |
-| `GEMINI_MODEL` | `gemini-3.5-flash` | İsteğe bağlı. Asistan ve analizin kullandığı model. `gemini-3.8-flash` araçlı yanıtta ~28 sn sürüp 20 sn sınırını aşıyor. |
-| `GEMINI_FALLBACK_MODELS` | boş | İsteğe bağlı. Ana model yoğun ya da yanıtsızken Groq'tan sonra sırayla denenecek Gemini modelleri (virgülle). |
+| `GEMINI_API_KEY` | boş | Asistan ve olay analizi için. `GROQ_API_KEY` ve `OPENAI_API_KEY` de boşsa ikisi de 503 döner. |
+| `GEMINI_MODEL` | `gemini-3.5-flash` | İsteğe bağlı. Asistan ve analizin kullandığı Gemini modeli. `gemini-3.8-flash` araçlı yanıtta ~28 sn sürüp 20 sn sınırını aşıyor. |
+| `GEMINI_FALLBACK_MODELS` | boş | İsteğe bağlı. Yedek Gemini modelleri (virgülle); `LLM_PROVIDER_ORDER`'daki tüm sağlayıcılardan sonra, en sonda sırayla denenir. |
 | `GEMINI_THINKING_LEVEL` | `low` | İsteğe bağlı. `minimal`, `low`, `medium`, `high`; boş = modelin varsayılanı. Düşük seviye daha hızlıdır. |
-| `GROQ_API_KEY` | boş | İsteğe bağlı. Yedek sağlayıcı: doluysa ana Gemini modelinden sonra denenir. Yalnızca Groq doluysa tek sağlayıcı odur. |
+| `GROQ_API_KEY` | boş | İsteğe bağlı. Groq sağlayıcısı: doluysa varsayılan sırada ana Gemini modelinden sonra denenir, boşsa atlanır. |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | İsteğe bağlı. Groq'ta kullanılan model. |
+| `OPENAI_API_KEY` | boş | İsteğe bağlı. OpenAI ya da OpenAI uyumlu bir sağlayıcının anahtarı; boşsa bu sağlayıcı atlanır. |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI dışında uyumlu bir sağlayıcı (ör. OpenRouter, Ollama) kullanılacaksa. `/chat/completions` öncesindeki adres. |
+| `OPENAI_MODEL` | `gpt-4o-mini` | İsteğe bağlı. Bu sağlayıcının modeli; araç çağırmayı (function calling) desteklemelidir. |
+| `LLM_PROVIDER_ORDER` | `gemini,groq,openai` | İsteğe bağlı. Sağlayıcı deneme sırası (virgülle). Anahtarı olmayan atlanır; listede yazılmayan sağlayıcı kapanmaz, sona eklenir. |
 | `ASSISTANT_REQUEST_TIMEOUT_SECONDS` | `10` | İsteğe bağlı. Tek bir model isteğinin üst süresi; toplam süre `ASSISTANT_TIMEOUT_SECONDS`'tır. |
 | `ASSISTANT_PROVIDER_COOLDOWN_SECONDS` | `60` | İsteğe bağlı. Hata veren model bu süre boyunca atlanır, `0` = kapalı. |
 | `ASSISTANT_MAX_TOOL_ROUNDS` | `5` | İsteğe bağlı. Bir soruda modelin en fazla kaç tur araç çağırabileceği. |
@@ -91,6 +96,8 @@ Ayarlar `.env` dosyasından okunur (`.env.example` şablondur). Zorunlu olan tek
 
 Not: `DETECTOR_STREAM_URL` kodda varsayılan olarak boştur, `.env.example` ise `http://127.0.0.1:8001` ile gelir.
 `.env.example`'ı kopyalarsanız dolu olur.
+
+Demo notu: Gemini sık 503 verirse `LLM_PROVIDER_ORDER=openai,gemini,groq` kullanılabilir (`OPENAI_API_KEY` dolu olmalıdır).
 
 ## Dedektör ve ön yüzle birlikte çalıştırma
 Sıra: backend, dedektör, frontend. Anahtarların eşleşmesi gerekir:
@@ -228,8 +235,8 @@ Kökte `pytest` çalıştırmak `detector/` testlerini de toplar. Her zaman `cd 
 - **403:** Giriş yaptınız ama yetkiniz yok (örneğin operatörün yazma uçlarını ya da kullanıcı listesini çağırması). Admin ile giriş yapın.
 - **503:** Gerekli ayar ya da dış servis yok:
   `INTERNAL_API_KEY` boş (internal uçlar), `DETECTOR_STREAM_URL` boş ya da dedektöre ulaşılamıyor (kamera akışı),
-  `GEMINI_API_KEY` ve `GROQ_API_KEY` boş ya da denenen sağlayıcıların (Gemini, Groq) hiçbiri yanıt veremiyor (asistan ve analiz).
+  `GEMINI_API_KEY`, `GROQ_API_KEY` ve `OPENAI_API_KEY`'in üçü de boş ya da denenen sağlayıcıların (Gemini, Groq, OpenAI uyumlu) hiçbiri yanıt veremiyor (asistan ve analiz).
   Ücretsiz katmanda Gemini yoğun saatlerde 503 verebilir; Groq'un dakikalık kotası birkaç soruda dolup 429 verebilir.
-  İkisi aynı anda olursa asistan 503 döner; bir dakika sonra yeniden deneyin.
+  Anahtarı olan sağlayıcıların hepsi aynı anda hata verirse asistan 503 döner; bir dakika sonra yeniden deneyin.
 - **504:** Asistan sorusu ya da analiz `ASSISTANT_TIMEOUT_SECONDS` içinde bitmedi.
 - **500:** Beklenmeyen sunucu hatası. Yanıt yalnızca `{"detail": "Beklenmeyen sunucu hatası"}` döner (CORS başlığıyla, ön yüz hatayı gösterebilir); ayrıntı backend logundadır.

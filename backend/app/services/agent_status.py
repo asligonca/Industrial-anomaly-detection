@@ -175,9 +175,9 @@ def _coordinator_model() -> str | None:
 def build_agents_status(db: Session) -> AgentsStatus:
     """Üç ajanın durumunu hat sırasıyla üretir.
 
-    Mevzuat ve Koordinatör model sağlayıcısı kullanır: ne `GEMINI_API_KEY` ne `GROQ_API_KEY`
-    varsa `down`. Anahtarın geçerliliği sınanmaz. `busy` henüz üretilmez. Kural sayısı mevzuat
-    tablosu gelene kadar bilinmiyor.
+    Mevzuat ve Koordinatör model sağlayıcısı kullanır: `GEMINI_API_KEY`, `GROQ_API_KEY` ve
+    `OPENAI_API_KEY`'in üçü de boşsa `down`, en az biri doluysa `idle`. Anahtarın geçerliliği
+    sınanmaz. `busy` henüz üretilmez. Kural sayısı mevzuat tablosu gelene kadar bilinmiyor.
     """
     llm_state: AgentState = "idle" if llm.configured() else "down"
     zones = db.scalar(select(func.count()).select_from(Zone).where(Zone.is_active))

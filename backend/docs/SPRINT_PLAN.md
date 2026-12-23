@@ -143,7 +143,8 @@ Tablolar (FE-12 / #25 kararları işlendi):
 - [x] Timeout + hız sınırı: kullanılamıyor 503, süre aşımı 504, dakikalık sınır 429 + `Retry-After` (kullanıcı başına, bellek içi, tek süreç)
 - [ ] PostgreSQL + pgvector; `regulation_chunks` ve `search_regulations(query)`
 - [x] Olay analizi `GET /api/events/{id}/analysis` → `{event_id, steps: [{agent, at, text}], total_ms}`; ayrı `event_analyses` tablosu, ilk istekte üretilip saklanır; olay yoksa 404, üretilemezse 503 / 504 (kayıt açılmaz)
-- [x] `GET /api/agents/status`: Gözcü dedektörün `/health` ucundan (ulaşılamazsa `down`, sayılar `null`); Mevzuat ve Koordinatör `GEMINI_API_KEY` yoksa `down`; `decisions_today` = bugün (İstanbul) kaydedilen analiz; `rules`, `ms_per_frame` şimdilik `null`; `busy` henüz üretilmiyor
+- [x] `GET /api/agents/status`: Gözcü dedektörün `/health` ucundan (ulaşılamazsa `down`, sayılar `null`); Mevzuat ve Koordinatör `GEMINI_API_KEY`, `GROQ_API_KEY` ve `OPENAI_API_KEY`'in üçü de boşsa `down`, en az biri doluysa `idle` (anahtarın geçerliliği sınanmaz); `decisions_today` = bugün (İstanbul) kaydedilen analiz; `rules`, `ms_per_frame` şimdilik `null`; `busy` henüz üretilmiyor
+- [x] OpenAI uyumlu sağlayıcı (#58): `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`; deneme sırası `LLM_PROVIDER_ORDER` (varsayılan `gemini,groq,openai`; anahtarı olmayan atlanır, yedek Gemini modelleri en sonda); anahtar loglarda maskeli (anahtarı içeren hata metni yazılmaz, yalnızca hata türü yazılır)
 
 ## Sprint 5 — Docker, test, güvenlik, README (4–17 Ocak)
 
