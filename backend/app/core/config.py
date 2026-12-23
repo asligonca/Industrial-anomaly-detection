@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     )
     gemini_api_key: str = Field(
         default="",
-        description="Gemini API anahtarı; bu ve Groq anahtarı boşsa asistan, analiz kapalı, ajanlar `down`",
+        description="Gemini API anahtarı; bu, Groq ve OpenAI anahtarlarının üçü de boşsa asistan ve analiz "
+        "kapalı, Mevzuat ve Koordinatör `down`",
     )
     gemini_model: str = Field(
         default="gemini-3.5-flash",
