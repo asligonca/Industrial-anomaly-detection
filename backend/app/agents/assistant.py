@@ -1,8 +1,9 @@
-"""Gemini asistanı ve olay analizi: uçların çağırdığı iki fonksiyon.
+"""Asistan ve olay analizi: uçların çağırdığı iki fonksiyon.
 
 İmzalar, dönüş biçimleri ve hata davranışı uçlarla (`app/services/assistant.py`) olan
-sözleşmedir. Model çağrıları `app/agents/llm.py` üzerinden yapılır: ana Gemini modeli, Groq
-anahtarı varsa Groq, sonra yedek Gemini modelleri; hepsi tek süre bütçesini paylaşır.
+sözleşmedir. Model çağrıları `app/agents/llm.py` üzerinden yapılır: sağlayıcılar (Gemini, Groq,
+OpenAI uyumlu) `LLM_PROVIDER_ORDER` sırasıyla, anahtarı olanlar denenir; yedek Gemini modelleri
+en sonda. Hepsi tek süre bütçesini paylaşır. Ayrıntı: `docs/ASISTAN_AJANLARI.md`.
 
 Ortak kurallar:
 
@@ -15,9 +16,9 @@ Ortak kurallar:
   `TOOLS` içindeki `name`, `description` ve `input_model.model_json_schema(by_alias=True)`'den
   üretilir. Aracın döndürdüğü `{"error": ...}` modele geri verilir, exception değildir.
 - **LLM'e görüntü değil metaveri** gider.
-- **Ayarlar:** `settings.gemini_api_key`, `settings.gemini_model` (varsayılanı Emre
-  değiştirebilir), `settings.assistant_timeout_seconds`.
-- **Hatalar:** anahtar boşsa, Gemini'ye ulaşılamazsa, kota dolarsa ya da modelin yanıtı
+- **Ayarlar:** sağlayıcı anahtarları ve modelleri (`GEMINI_*`, `GROQ_*`, `OPENAI_*`),
+  `LLM_PROVIDER_ORDER`, `settings.assistant_timeout_seconds`.
+- **Hatalar:** hiçbir anahtar yoksa, sağlayıcılara ulaşılamazsa, kota dolarsa ya da modelin yanıtı
   kullanılamazsa `AssistantUnavailable` (uç 503). Gemini çağrısı süre aşımına uğrarsa
   `TimeoutError` (uç 504); SDK kendi zaman aşımı sınıfını atıyorsa çevrilmelidir. Yakalanmayan
   başka bir exception 500 olur. İstemciye exception metni gönderilmez, yalnızca loglanır;
