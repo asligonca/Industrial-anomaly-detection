@@ -940,3 +940,20 @@ def test_plain_text_markdown_isaretlerini_siler():
     assert assistant.plain_text("**Ek-2**: `kod` # değil\n## Başlık\n- madde") == (
         "Ek-2: kod # değil\nBaşlık\n- madde"
     )
+
+
+def test_asistan_promptu_aktif_kamerayi_canli_saymaz():
+    """`is_active` canlı yayın demek değil; "çevrimiçi" sorusunda model bunu belirtmeli."""
+    from app.agents.prompts import assistant_prompt
+
+    prompt = assistant_prompt()
+    assert "is_active" in prompt
+    assert "canlı yayın durumunu bilmediğini" in prompt
+
+
+def test_mevzuat_promptu_ihlal_yargisini_yasaklar():
+    """Bir analizde Mevzuat ajanı "önemli bir ihlal teşkil etmektedir" dedi."""
+    from app.agents.prompts import REGULATION_PROMPT
+
+    assert "ihlal teşkil eder" in REGULATION_PROMPT
+    assert "yargıda bulunma" in REGULATION_PROMPT
