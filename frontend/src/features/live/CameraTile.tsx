@@ -6,7 +6,7 @@ import { cameraConnection } from '@/lib/cameraConnection'
 import { cn } from '@/lib/cn'
 import { cameraCode, eventTypeLabel, severityLabels } from '@/lib/labels'
 import type { Camera } from '@/types'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CameraClock } from './CameraClock'
 import type { CameraHighlight } from './cameraHighlights'
@@ -43,6 +43,8 @@ interface CameraTileProps {
   featured?: boolean
   /** Seçili grupta değil: yerinde kalır ama soluk görünür. */
   dimmed?: boolean
+  /** Verilirse kart ekrana kaydırılır ve kısa süre çerçevelenir; değer değişince yinelenir. */
+  focusKey?: string
   /** Yalnızca ızgara yerleşimi (`lg:col-span-2` gibi). */
   className?: string
 }
@@ -53,6 +55,7 @@ export function CameraTile({
   highlight,
   featured = false,
   dimmed = false,
+  focusKey,
   className,
 }: CameraTileProps) {
   const [frameFailed, setFrameFailed] = useState(false)
@@ -101,6 +104,7 @@ export function CameraTile({
 
   const content = (
     <>
+      {focusKey !== undefined && <FocusFrame key={focusKey} />}
       {streamable && (
         <img
           key={attempt}
@@ -195,5 +199,24 @@ export function CameraTile({
     <Link to={`/events/${event.id}`} aria-label={label} className={tileClass}>
       {content}
     </Link>
+  )
+}
+
+/** Asistanın gösterdiği kartın geçici çerçevesi. Eklenince kartı ekrana kaydırır. */
+function FocusFrame() {
+  const ref = useRef<HTMLSpanElement>(null)
+
+  // Süslü parantez şart: yeni Chrome'da `scrollIntoView` Promise döner, React onu temizlik sanır.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'center' })
+  }, [])
+
+  return (
+    <span
+      ref={ref}
+      aria-hidden
+      data-testid="camera-focus"
+      className="pointer-events-none absolute inset-0 z-10 animate-camera-focus rounded-[14px] border-4 border-white opacity-0"
+    />
   )
 }

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { getCameras } from '../cameras'
 import { queryKeys } from '../queryKeys'
 
@@ -8,10 +8,12 @@ import { queryKeys } from '../queryKeys'
  */
 const ONLINE_REFETCH_MS = 30_000
 
+/** Kamera listesi sorgusu; bileşen dışında da (`queryClient.fetchQuery`) aynı önbellek kullanılır. */
+export const camerasQuery = queryOptions({
+  queryKey: queryKeys.cameras.all,
+  queryFn: async ({ signal }) => (await getCameras(signal)).items,
+})
+
 export function useCameras() {
-  return useQuery({
-    queryKey: queryKeys.cameras.all,
-    queryFn: async ({ signal }) => (await getCameras(signal)).items,
-    refetchInterval: ONLINE_REFETCH_MS,
-  })
+  return useQuery({ ...camerasQuery, refetchInterval: ONLINE_REFETCH_MS })
 }

@@ -8,8 +8,10 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/lib/cn'
 import { cameraAreas } from '@/lib/cameraAreas'
 import { useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { CameraTile } from './CameraTile'
 import { cameraHighlights } from './cameraHighlights'
+import { focusedCameraId } from './cameraFocus'
 
 const ALL = 'all'
 const SKELETON_COUNT = 6
@@ -24,6 +26,17 @@ export function LiveViewPage() {
   // En yeni 200 açık olay; daha eskiler vurgulanmaz.
   const openEvents = useOpenEvents()
   const [group, setGroup] = useState<string>(ALL)
+
+  // Asistan "KAM-02'yi aç" ile gelindiyse o kart gösterilir. `location.key` her gidişte değişir:
+  // aynı komut yinelenince kart yeniden vurgulanır.
+  const location = useLocation()
+  const focusId = focusedCameraId(location.state)
+  const [prevLocationKey, setPrevLocationKey] = useState(location.key)
+  if (prevLocationKey !== location.key) {
+    setPrevLocationKey(location.key)
+    // Gösterilen kart seçili grubun dışında kalıp soluk görünmesin.
+    if (focusId !== null) setGroup(ALL)
+  }
 
   const groups = useMemo(() => cameraAreas(cameras.data ?? []), [cameras.data])
   const highlights = useMemo(
@@ -89,6 +102,7 @@ export function LiveViewPage() {
                 featured={featured}
                 className={featured ? featuredClass : undefined}
                 dimmed={activeGroup !== ALL && camera.area !== activeGroup}
+                focusKey={camera.id === focusId ? location.key : undefined}
               />
             )
           })}
