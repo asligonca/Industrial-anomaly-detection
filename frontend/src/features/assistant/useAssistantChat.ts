@@ -7,8 +7,10 @@ import { useSpeech } from '@/lib/speech/useSpeech'
 import { useAssistantStore, type AssistantProposal, type ProposalRef } from '@/store/assistant'
 import { useUiStore } from '@/store/ui'
 import type { AssistantAction } from '@/types'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { parseAssistantCommand } from './commands'
 import { ASSISTANT_QUERY_MAX_LENGTH } from './constants'
+import { useAssistantCommands } from './useAssistantCommands'
 
 /** Sorunun yanıtı alınamadığında asistanın balonu (ve sesli okuması). */
 function askErrorText(error: unknown): string {
@@ -33,11 +35,14 @@ function askErrorText(error: unknown): string {
 
 /**
  * Asistan konuşmasının mantığı: soru gönder, yanıtı ekle ve (açıksa) sesli oku, öneriyi onayla.
+ * Metin bir komutsa ("Olaylar sayfasını aç") backend'e gitmez, ön yüzde uygulanır.
  * Öneri yalnızca kullanıcı onaylarsa uygulanır (`PATCH /events/{id}/status`).
  */
 export function useAssistantChat() {
   const query = useAssistantQuery()
   const updateStatus = useUpdateEventStatus()
+  const runCommand = useAssistantCommands()
+  const [commandRunning, setCommandRunning] = useState(false)
   const { speak, stop } = useSpeech()
   const addMessage = useAssistantStore((s) => s.addMessage)
   const setProposalState = useAssistantStore((s) => s.setProposalState)
@@ -59,19 +64,31 @@ export function useAssistantChat() {
     [addMessage, say],
   )
 
-  const { mutateAsync: askAsync, isPending } = query
+  const { mutateAsync: askAsync } = query
+  const pending = query.isPending || commandRunning
   const ask = useCallback(
     (raw: string) => {
       const text = raw.trim()
-      if (!text || isPending) return
+      if (!text || pending) return
       stop()
       addMessage('user', text)
+      const command = parseAssistantCommand(text)
+      if (command) {
+        setCommandRunning(true)
+        runCommand(command)
+          .then(
+            (result) => reply(result.answer, result.actions),
+            () => reply('Komut uygulanamadı. Bağlantıyı kontrol edip tekrar deneyin.'),
+          )
+          .finally(() => setCommandRunning(false))
+        return
+      }
       askAsync(text).then(
         (response) => reply(response.answer, response.actions),
         (error: unknown) => reply(askErrorText(error)),
       )
     },
-    [addMessage, askAsync, isPending, reply, stop],
+    [addMessage, askAsync, pending, reply, runCommand, stop],
   )
 
   const { mutateAsync: updateAsync } = updateStatus
@@ -108,5 +125,5 @@ export function useAssistantChat() {
   )
 
   /** `stopSpeaking`: yalnızca asistanın kendi okumasını durdurur. */
-  return { ask, pending: isPending, approve, dismiss, stopSpeaking: stop }
+  return { ask, pending, approve, dismiss, stopSpeaking: stop }
 }

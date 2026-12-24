@@ -60,6 +60,18 @@
   /* Gölge: yüzen düğme ve açılır panel */
   --shadow-float: 0 8px 24px rgb(24 24 27 / 0.25);
   --shadow-popover: 0 16px 48px rgb(24 24 27 / 0.16);
+
+  /* Asistanın gösterdiği kamera kartının çerçevesi: 4 sn görünür, sonra söner */
+  --animate-camera-focus: camera-focus 4s ease-out;
+  @keyframes camera-focus {
+    0%,
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }
 
 body {
