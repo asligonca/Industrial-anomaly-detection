@@ -2,15 +2,35 @@ import { IconButton } from '@/components/ui/Button'
 import { CloseIcon, MicIcon } from '@/components/ui/icons'
 import { chipClass } from '@/components/ui/chipStyles'
 import { inputClass } from '@/components/ui/inputStyles'
+import { Switch } from '@/components/ui/Switch'
 import { prepareVoice, speechSupported, stopSpeech } from '@/lib/speech/player'
 import { voiceDownloadText } from '@/lib/speech/speechText'
 import { useVoiceDownload } from '@/lib/speech/useSpeech'
 import { useSpeechRecognition } from '@/lib/speech/useSpeechRecognition'
+import { textAfterWakeWord } from '@/lib/speech/wakeWord'
 import { useAssistantStore } from '@/store/assistant'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AssistantMessageItem } from './AssistantMessageItem'
 import { ASSISTANT_PANEL_ID, ASSISTANT_QUERY_MAX_LENGTH, ASSISTANT_SUGGESTIONS } from './constants'
-import { useAssistantChat } from './useAssistantChat'
+import type { AssistantChat } from './useAssistantChat'
+
+/** "Hey SENTRA" ayarı ve durumu; dinleme `AssistantDock`'ta (panel kapalıyken de sürer). */
+interface WakeWordControls {
+  enabled: boolean
+  setEnabled: (enabled: boolean) => void
+  /** Söz duyulduktan sonra söylenen; `null`: söz bekleniyor. */
+  transcript: string | null
+  error: string | null
+}
+
+interface AssistantPanelProps {
+  chat: AssistantChat
+  onClose: () => void
+  /** Mikrofon düğmesiyle dinleme başladı / bitti. */
+  onListeningChange: (listening: boolean) => void
+  /** Tarayıcı ses tanımayı desteklemiyorsa `undefined`: anahtar gizlenir. */
+  wakeWord: WakeWordControls | undefined
+}
 
 /**
  * Sesli asistan paneli: sağ altta, düğmenin üstünde (dar ekranda tam genişlik). Açılınca odak
@@ -18,21 +38,43 @@ import { useAssistantChat } from './useAssistantChat'
  * `onClose`'un işi).
  * Modal değil: arkadaki sayfa kullanılabilir kalır.
  */
-export function AssistantPanel({ onClose }: { onClose: () => void }) {
+export function AssistantPanel({
+  chat,
+  onClose,
+  onListeningChange,
+  wakeWord,
+}: AssistantPanelProps) {
   const messages = useAssistantStore((s) => s.messages)
   const voiceEnabled = useAssistantStore((s) => s.voiceEnabled)
   const setVoiceEnabled = useAssistantStore((s) => s.setVoiceEnabled)
-  const { ask, pending, approve, dismiss, stopSpeaking } = useAssistantChat()
+  const { ask, pending, approve, dismiss, stopSpeaking } = chat
   const download = useVoiceDownload()
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   // Yanıt beklenirken gelen sesli soru kaybolmasın: metin alanına yazılır, kullanıcı gönderir.
-  const recognition = useSpeechRecognition((text) => (pending ? setDraft(text) : ask(text)))
+  const recognition = useSpeechRecognition((said) => {
+    // Alışkanlıkla düğmeye basıp "Hey SENTRA, ..." diyen de olur: söz soruya karışmasın.
+    const text = textAfterWakeWord(said) || said
+    if (pending) setDraft(text)
+    else ask(text)
+  })
 
-  // Panel açılınca odak metin alanına.
-  useEffect(() => inputRef.current?.focus(), [])
+  const { listening } = recognition
+  useEffect(() => {
+    onListeningChange(listening)
+    return () => onListeningChange(false)
+  }, [listening, onListeningChange])
+
+  // Panel açılınca odak metin alanına. Sesle açıldıysa ve kullanıcı o sırada başka bir alana
+  // yazıyorsa odağı alınmaz.
+  useEffect(() => {
+    if (!document.activeElement?.matches('input, textarea, select')) inputRef.current?.focus()
+  }, [])
+
+  // Panel kapanınca asistan susar.
+  useEffect(() => stopSpeaking, [stopSpeaking])
 
   // Sesli yanıt açıksa model şimdiden insin; ilk yanıt beklemesin.
   useEffect(() => {
@@ -43,7 +85,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const list = listRef.current
     if (list) list.scrollTop = list.scrollHeight
-  }, [messages.length, pending, recognition.listening])
+  }, [messages.length, pending, listening, wakeWord?.transcript])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -133,8 +175,10 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
               Yanıtlanıyor…
             </li>
           )}
-          {recognition.listening && (
-            <li className="self-end text-[13px] text-danger">Dinleniyor…</li>
+          {(listening || wakeWord?.transcript != null) && (
+            <li className="self-end text-right text-[13px] text-danger">
+              Dinleniyor…{wakeWord?.transcript && ` ${wakeWord.transcript}`}
+            </li>
           )}
         </ol>
       </div>
@@ -184,6 +228,30 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
           <p role="alert" className="text-[13px] text-danger">
             {recognition.error}
           </p>
+        )}
+
+        {wakeWord && (
+          <div className="flex items-center justify-between gap-3 border-t border-zinc-100 pt-3">
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium">“Hey SENTRA” ile uyandır</p>
+              <p id="wake-word-note" className="text-xs text-zinc-500">
+                {wakeWord.enabled
+                  ? 'Mikrofon sürekli açık; ses Google’a gönderiliyor.'
+                  : 'Açınca mikrofon sürekli dinler, ses Google’a gönderilir.'}
+              </p>
+              {wakeWord.error && (
+                <p role="alert" className="text-xs text-danger">
+                  {wakeWord.error}
+                </p>
+              )}
+            </div>
+            <Switch
+              checked={wakeWord.enabled}
+              onCheckedChange={wakeWord.setEnabled}
+              aria-label="“Hey SENTRA” ile uyandır"
+              aria-describedby="wake-word-note"
+            />
+          </div>
         )}
       </div>
     </section>

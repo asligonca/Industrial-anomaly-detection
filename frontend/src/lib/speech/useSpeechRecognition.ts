@@ -1,37 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-
-/** TypeScript'in DOM tiplerinde `SpeechRecognition` yok; kullandığımız kadarı. */
-interface Recognition {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  maxAlternatives: number
-  onresult: ((event: SpeechRecognitionEvent) => void) | null
-  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null
-  onend: (() => void) | null
-  start(): void
-  stop(): void
-  abort(): void
-}
-
-type RecognitionConstructor = new () => Recognition
-
-/** Chrome / Safari `webkit` önekiyle sunar. Tip tanımlarında yok: tek yerde daraltılır. */
-const speechWindow =
-  typeof window === 'undefined'
-    ? undefined
-    : (window as unknown as Record<string, RecognitionConstructor | undefined>)
-
-const RecognitionImpl: RecognitionConstructor | undefined =
-  speechWindow?.SpeechRecognition ?? speechWindow?.webkitSpeechRecognition
-
-const errorMessages: Partial<Record<SpeechRecognitionErrorCode, string>> = {
-  'no-speech': 'Ses algılanmadı. Tekrar deneyin.',
-  'audio-capture': 'Mikrofon bulunamadı.',
-  'not-allowed': 'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin verin ya da yazarak sorun.',
-  'service-not-allowed': 'Ses tanıma bu tarayıcıda kapalı. Yazarak sorabilirsiniz.',
-  network: 'Ses tanıma için internet bağlantısı gerekiyor. Yazarak sorabilirsiniz.',
-}
+import { RecognitionImpl, recognitionErrorText, type Recognition } from './recognition'
 
 /**
  * Konuşmayı metne çevirir (Web Speech API, tr-TR). Tek cümle dinler; dinleme bitince `onResult`'u
@@ -65,7 +33,7 @@ export function useSpeechRecognition(onResult: (text: string) => void) {
     }
     r.onerror = (event) => {
       if (event.error !== 'aborted') {
-        setError(errorMessages[event.error] ?? 'Ses tanınamadı. Tekrar deneyin.')
+        setError(recognitionErrorText(event.error))
       }
     }
     r.onend = () => {

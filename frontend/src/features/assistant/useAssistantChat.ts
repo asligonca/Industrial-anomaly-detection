@@ -127,3 +127,5 @@ export function useAssistantChat() {
   /** `stopSpeaking`: yalnızca asistanın kendi okumasını durdurur. */
   return { ask, pending, approve, dismiss, stopSpeaking: stop }
 }
+
+export type AssistantChat = ReturnType<typeof useAssistantChat>

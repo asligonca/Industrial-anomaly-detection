@@ -37,10 +37,16 @@ interface AssistantState {
   messages: AssistantMessage[]
   /** Yanıtlar sesli okunsun mu. Bu tarayıcıda hatırlanır. */
   voiceEnabled: boolean
+  /** "Hey SENTRA" ile uyandırma açık mı: mikrofon sürekli dinler, bu yüzden varsayılan kapalı. */
+  wakeWordEnabled: boolean
   addMessage: (from: AssistantMessage['from'], text: string, actions?: AssistantAction[]) => void
   setProposalState: (ref: ProposalRef, state: ProposalState) => void
   setVoiceEnabled: (enabled: boolean) => void
-  /** Çıkışta: konuşma silinir, ses tercihi kalır. */
+  setWakeWordEnabled: (enabled: boolean) => void
+  /**
+   * Çıkışta: konuşma silinir, ses tercihi kalır. "Hey SENTRA" kapanır: sonraki kullanıcının
+   * mikrofonu kendisi istemeden açılmasın.
+   */
   resetConversation: () => void
 }
 
@@ -48,13 +54,14 @@ let nextId = 1
 
 /**
  * Sesli asistan konuşması. Panel kapanıp açılınca konuşma durur; sayfa yenilenince ya da çıkışta
- * silinir. Ses tercihi localStorage'da (`assistant-voice`).
+ * silinir. Ses ve "Hey SENTRA" tercihi localStorage'da (`assistant-voice`).
  */
 export const useAssistantStore = create<AssistantState>()(
   persist(
     (set) => ({
       messages: [greeting],
       voiceEnabled: true,
+      wakeWordEnabled: false,
       addMessage: (from, text, actions = []) =>
         set((s) => ({
           messages: [
@@ -76,12 +83,13 @@ export const useAssistantStore = create<AssistantState>()(
           ),
         })),
       setVoiceEnabled: (voiceEnabled) => set({ voiceEnabled }),
-      resetConversation: () => set({ messages: [greeting] }),
+      setWakeWordEnabled: (wakeWordEnabled) => set({ wakeWordEnabled }),
+      resetConversation: () => set({ messages: [greeting], wakeWordEnabled: false }),
     }),
     {
       name: 'assistant-voice',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ voiceEnabled: s.voiceEnabled }),
+      partialize: (s) => ({ voiceEnabled: s.voiceEnabled, wakeWordEnabled: s.wakeWordEnabled }),
     },
   ),
 )
