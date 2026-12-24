@@ -38,6 +38,11 @@ export function useSpeech() {
   }
 }
 
+/** Uygulamada şu an sesli okuma var mı (asistan yanıtı ya da sesli özet). */
+export function useSpeaking(): boolean {
+  return useSyncExternalStore(subscribeSpeech, () => getSpeechState().status === 'speaking')
+}
+
 /** Piper modeli inerken inen kısım (0–1), yoksa `null`. Okuma sahibi olmadan, salt okunur. */
 export function useVoiceDownload(): number | null {
   const state = useSyncExternalStore(subscribeSpeech, getSpeechState)
