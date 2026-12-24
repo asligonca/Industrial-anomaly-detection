@@ -34,8 +34,8 @@ const errorMessages: Partial<Record<SpeechRecognitionErrorCode, string>> = {
 }
 
 /**
- * Konuşmayı metne çevirir (Web Speech API, tr-TR). Tek cümle dinler, bitince `onResult`'u
- * çağırır. Desteklenmeyen tarayıcıda `supported: false` (mikrofon düğmesi gizlenir).
+ * Konuşmayı metne çevirir (Web Speech API, tr-TR). Tek cümle dinler; dinleme bitince `onResult`'u
+ * cümlenin tamamıyla bir kez çağırır. Desteklenmeyen tarayıcıda `supported: false` (mikrofon düğmesi gizlenir).
  * Not: Chrome sesi tanıma için Google sunucularına gönderir.
  */
 export function useSpeechRecognition(onResult: (text: string) => void) {
@@ -55,9 +55,13 @@ export function useSpeechRecognition(onResult: (text: string) => void) {
     r.continuous = false
     r.interimResults = false
     r.maxAlternatives = 1
+    // Chrome `interimResults: false` iken de yarım metin verebiliyor ("Kamer", ardından "Kamera
+    // 2'yi aç"). Son metin tutulur, dinleme bitince bir kez iletilir.
+    let transcript = ''
     r.onresult = (event) => {
-      const text = event.results[0]?.[0]?.transcript.trim()
-      if (text) onResultRef.current(text)
+      transcript = Array.from(event.results, (result) => result[0]?.transcript.trim() ?? '')
+        .join(' ')
+        .trim()
     }
     r.onerror = (event) => {
       if (event.error !== 'aborted') {
@@ -65,8 +69,11 @@ export function useSpeechRecognition(onResult: (text: string) => void) {
       }
     }
     r.onend = () => {
-      if (recognition.current === r) recognition.current = null
+      // Bileşen kalktıysa ref boştur: sonuç iletilmez.
+      const active = recognition.current === r
+      if (active) recognition.current = null
       setListening(false)
+      if (active && transcript) onResultRef.current(transcript)
     }
     recognition.current = r
     setError(null)
